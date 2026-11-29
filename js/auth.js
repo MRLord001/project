@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, isSupabaseConfigured } from './config.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, isSupabaseConfigured } from './config.js?v=4';
 
 const supabase = isSupabaseConfigured()
   ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -21,6 +21,18 @@ export function getDisplayName(user) {
     user.email?.split('@')[0] ||
     'Пользователь'
   );
+}
+
+export function onAuthStateChange(callback) {
+  if (!supabase) return;
+  supabase.auth.onAuthStateChange((event, session) => {
+    callback(
+      event,
+      session
+        ? { user: session.user, accessToken: session.access_token }
+        : null
+    );
+  });
 }
 
 export async function signInWithGoogle() {
@@ -46,10 +58,13 @@ export async function handleOAuthCallback() {
   }
 
   const { data, error } = await supabase.auth.getSession();
+
   if (window.location.search.includes('code=')) {
     window.history.replaceState(null, '', window.location.pathname);
   }
-  if (error || !data?.session) return null;
+
+  if (error) throw error;
+  if (!data?.session) return null;
 
   return {
     user: data.session.user,

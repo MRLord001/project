@@ -2,11 +2,12 @@ import { getCatalog, getSeasonSection, getYearSection, getSchedule } from './api
 import {
   signInWithGoogle,
   handleOAuthCallback,
+  onAuthStateChange,
   signInWithEmail,
   signUpWithEmail,
   signOut,
   getDisplayName,
-} from './auth.js';
+} from './auth.js?v=4';
 import {
   fetchSiteRatings,
   fetchUserLibrary,
@@ -15,7 +16,7 @@ import {
   fetchComments,
   addComment,
   deleteComment,
-} from './db.js';
+} from './db.js?v=4';
 import {
   renderSkeletons,
   renderCards,
@@ -654,6 +655,28 @@ document.querySelector('#comments-list').addEventListener('click', async (e) => 
     showToast('Комментарий удалён');
   } catch (err) {
     showToast(err.message);
+  }
+});
+
+onAuthStateChange(async (event, session) => {
+  if (!session) return;
+  const isNewUser = state.user?.id !== session.user.id;
+  state.user = session.user;
+  state.accessToken = session.accessToken;
+  updateAuthUI();
+
+  if (isNewUser) {
+    try {
+      state.library = await fetchUserLibrary(state.accessToken);
+      await localizeAnimeTitles(Object.values(state.library));
+      saveToRegistry(Object.values(state.library));
+      renderLibraryView();
+      if (event === 'SIGNED_IN') {
+        showToast(`Вход выполнен: ${getDisplayName(state.user)}`);
+      }
+    } catch (err) {
+      showToast(err.message);
+    }
   }
 });
 
