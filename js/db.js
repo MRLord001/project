@@ -1,4 +1,4 @@
-import { SUPABASE_URL, SUPABASE_ANON_KEY, isSupabaseConfigured } from './config.js?v=5';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, isSupabaseConfigured } from './config.js?v=6';
 
 function restHeaders(token = null, extra = {}) {
   const headers = {

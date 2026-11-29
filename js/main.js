@@ -7,7 +7,7 @@ import {
   signUpWithEmail,
   signOut,
   getDisplayName,
-} from './auth.js?v=5';
+} from './auth.js?v=6';
 import {
   fetchSiteRatings,
   fetchUserLibrary,
@@ -16,7 +16,7 @@ import {
   fetchComments,
   addComment,
   deleteComment,
-} from './db.js?v=5';
+} from './db.js?v=6';
 import {
   renderSkeletons,
   renderCards,
