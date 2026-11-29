@@ -1,13 +1,17 @@
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, isSupabaseConfigured } from './config.js';
 
-function authHeaders(token = null) {
-  const headers = {
-    apikey: SUPABASE_ANON_KEY,
-    'Content-Type': 'application/json',
-  };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  return headers;
-}
+const supabase = isSupabaseConfigured()
+  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: {
+        flowType: 'pkce',
+        storage: window.sessionStorage,
+        autoRefreshToken: true,
+        persistSession: true,
+        detectSessionInUrl: true,
+      },
+    })
+  : null;
 
 export function getDisplayName(user) {
   if (!user) return 'Гость';
@@ -19,72 +23,62 @@ export function getDisplayName(user) {
   );
 }
 
-export function signInWithGoogle() {
-  if (!isSupabaseConfigured()) {
+export async function signInWithGoogle() {
+  if (!supabase) {
     throw new Error('Заполните SUPABASE_URL и SUPABASE_ANON_KEY в js/config.js');
   }
-  const redirectTo = encodeURIComponent(window.location.origin + window.location.pathname);
-  window.location.href = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${redirectTo}`;
+  const redirectTo = window.location.origin + window.location.pathname;
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo },
+  });
+  if (error) throw error;
 }
 
 export async function handleOAuthCallback() {
-  if (!isSupabaseConfigured()) return null;
-  if (!window.location.hash.includes('access_token=')) return null;
+  if (!supabase) return null;
 
-  const params = new URLSearchParams(window.location.hash.slice(1));
-  const accessToken = params.get('access_token');
-  if (!accessToken) return null;
+  const params = new URLSearchParams(window.location.search);
+  if (params.has('error')) {
+    const desc = params.get('error_description') || params.get('error');
+    window.history.replaceState(null, '', window.location.pathname);
+    throw new Error(`Ошибка входа Google: ${desc}`);
+  }
 
-  window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  const { data, error } = await supabase.auth.getSession();
+  if (window.location.search.includes('code=')) {
+    window.history.replaceState(null, '', window.location.pathname);
+  }
+  if (error || !data?.session) return null;
 
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
-    headers: authHeaders(accessToken),
-  });
-
-  if (!res.ok) return null;
-  const user = await res.json();
-  return { user, accessToken };
+  return {
+    user: data.session.user,
+    accessToken: data.session.access_token,
+  };
 }
 
 export async function signInWithEmail(email, password) {
-  if (!isSupabaseConfigured()) {
+  if (!supabase) {
     throw new Error('Заполните SUPABASE_URL и SUPABASE_ANON_KEY в js/config.js');
   }
-
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    method: 'POST',
-    headers: authHeaders(),
-    body: JSON.stringify({ email, password }),
-  });
-
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error_description || data.msg || 'Ошибка входа');
-  return { user: data.user, accessToken: data.access_token };
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+  return { user: data.user, accessToken: data.session.access_token };
 }
 
 export async function signUpWithEmail(email, password) {
-  if (!isSupabaseConfigured()) {
+  if (!supabase) {
     throw new Error('Заполните SUPABASE_URL и SUPABASE_ANON_KEY в js/config.js');
   }
-
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
-    method: 'POST',
-    headers: authHeaders(),
-    body: JSON.stringify({ email, password }),
-  });
-
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error_description || data.msg || 'Ошибка регистрации');
-  if (!data.access_token) {
+  const { data, error } = await supabase.auth.signUp({ email, password });
+  if (error) throw error;
+  if (!data.session) {
     throw new Error('Проверьте почту для подтверждения регистрации или войдите через Google');
   }
-  return { user: data.user, accessToken: data.access_token };
+  return { user: data.user, accessToken: data.session.access_token };
 }
 
-export async function signOut(accessToken) {
-  if (!isSupabaseConfigured() || !accessToken) return;
-  await fetch(`${SUPABASE_URL}/auth/v1/logout`, {
-    method: 'POST',
-    headers: authHeaders(accessToken),
-  }).catch(() => {});
+export async function signOut() {
+  if (!supabase) return;
+  await supabase.auth.signOut().catch(() => {});
 }

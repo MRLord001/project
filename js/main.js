@@ -659,7 +659,12 @@ document.querySelector('#comments-list').addEventListener('click', async (e) => 
 
 // Инициализация приложения
 async function init() {
-  const oauthSession = await handleOAuthCallback();
+  let oauthSession = null;
+  try {
+    oauthSession = await handleOAuthCallback();
+  } catch (err) {
+    showToast(err.message);
+  }
   if (oauthSession) {
     state.user = oauthSession.user;
     state.accessToken = oauthSession.accessToken;
