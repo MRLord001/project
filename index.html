@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AniTrack — Каталог и трекер аниме</title>
+  <title>AniTrack — Главная, каталог и трекер аниме</title>
   <link rel="stylesheet" href="./css/variables.css" />
   <link rel="stylesheet" href="./css/style.css" />
 </head>
@@ -11,12 +11,13 @@
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand">
-        <a href="#" class="logo">Ani<span>Track</span></a>
+        <a href="#" class="logo" id="logo-home">Ani<span>Track</span></a>
         <span id="api-badge" class="api-badge">AniList</span>
       </div>
 
       <nav class="main-nav">
-        <button class="nav-btn active" data-tab="catalog" type="button">Обзор</button>
+        <button class="nav-btn active" data-tab="home" type="button">Главная</button>
+        <button class="nav-btn" data-tab="catalog" type="button">Каталог</button>
         <button class="nav-btn" data-tab="schedule" type="button">Расписание</button>
         <button class="nav-btn" data-tab="library" type="button">
           Мой список <span id="library-count" class="badge">0</span>
@@ -30,19 +31,13 @@
         </div>
 
         <form id="search-form" class="search-form">
-          <input
-            id="search-input"
-            class="search-input"
-            type="search"
-            placeholder="Найти тайтл..."
-            autocomplete="off"
-          />
-          <button id="clear-search" class="clear-btn" type="button" hidden>×</button>
+          <input id="top-search-input" class="search-input" type="search" placeholder="Быстрый поиск..." autocomplete="off" />
+          <button id="clear-top-search" class="clear-btn" type="button" hidden>×</button>
         </form>
 
         <button id="open-auth-btn" class="btn btn-primary" type="button">Войти</button>
-        <div id="user-box" class="user-box" hidden>
-          <span id="user-email" class="user-email"></span>
+        <div id="user-pill" class="user-pill" hidden>
+          <span id="user-name-label"></span>
           <button id="logout-btn" class="btn btn-secondary" type="button">Выйти</button>
         </div>
       </div>
@@ -50,18 +45,131 @@
   </header>
 
   <main class="container page">
-    <section class="tab-view" data-view="catalog">
-      <div class="section-head">
-        <h1 id="catalog-heading" class="section-title">Популярные онгоинги</h1>
+    <!-- Вкладка 1: Главная -->
+    <section class="tab-view" data-view="home">
+      <div class="about-card">
+        <div class="about-top">
+          <div>
+            <h1 class="about-title">Ani<span>Track</span> — каталог и трекер просмотра аниме</h1>
+            <p class="about-desc">
+              Удобное веб-приложение, где можно искать аниме по базам AniList и Jikan, следить за выходом новых серий,
+              вести свой облачный список просмотра с оценками и обсуждать тайтлы в комментариях.
+            </p>
+          </div>
+          <div class="about-actions">
+            <button class="btn btn-primary" data-go-tab="catalog" type="button">Открыть каталог</button>
+            <button class="btn btn-secondary" data-go-tab="library" type="button">Мой список</button>
+          </div>
+        </div>
+
+        <div class="features-grid">
+          <div class="feature-item">
+            <div class="feature-name">Каталог и умные фильтры</div>
+            <p class="feature-text">Живой поиск по названию, отбор по жанрам, общему рейтингу и оценкам пользователей сайта.</p>
+          </div>
+          <div class="feature-item">
+            <div class="feature-name">Облачный трекер серий</div>
+            <p class="feature-text">Статусы «Смотрю», «В планах», «Просмотрено» и «Брошено», счётчик эпизодов и синхронизация через Google.</p>
+          </div>
+          <div class="feature-item">
+            <div class="feature-name">Расписание онгоингов</div>
+            <p class="feature-text">Сетка выхода свежих серий с фильтрацией по дням недели и точным временем релиза.</p>
+          </div>
+          <div class="feature-item">
+            <div class="feature-name">Обсуждения в карточке</div>
+            <p class="feature-text">Возможность делиться впечатлениями и читать комментарии других зрителей прямо внутри тайтла.</p>
+          </div>
+        </div>
       </div>
+
+      <div class="home-block">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Популярное по сезонам</h2>
+            <p class="muted-text">Подборки релизов по аниме-сезонам</p>
+          </div>
+          <div id="season-chips" class="chips">
+            <button class="chip active" data-season="all" type="button">Сейчас в тренде</button>
+            <button class="chip" data-season="WINTER" type="button">Зима</button>
+            <button class="chip" data-season="SPRING" type="button">Весна</button>
+            <button class="chip" data-season="SUMMER" type="button">Лето</button>
+            <button class="chip" data-season="FALL" type="button">Осень</button>
+          </div>
+        </div>
+        <div id="home-seasons-grid" class="cards-grid"></div>
+      </div>
+
+      <div class="home-block">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Лучшее за последние годы</h2>
+            <p class="muted-text">Высокооценённые релизы 2023–2026 годов</p>
+          </div>
+          <button class="btn btn-secondary" data-go-tab="catalog" type="button">Открыть в каталоге →</button>
+        </div>
+        <div id="home-recent-grid" class="cards-grid"></div>
+      </div>
+
+      <div class="home-block">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">Признанная классика</h2>
+            <p class="muted-text">Тайтлы с высочайшими оценками за всё время</p>
+          </div>
+          <button class="btn btn-secondary" data-go-tab="catalog" type="button">Открыть в каталоге →</button>
+        </div>
+        <div id="home-classic-grid" class="cards-grid"></div>
+      </div>
+    </section>
+
+    <!-- Вкладка 2: Каталог -->
+    <section class="tab-view" data-view="catalog" hidden>
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">Каталог аниме</h2>
+          <p id="catalog-counter" class="muted-text">Найдено тайтлов: 0</p>
+        </div>
+      </div>
+
+      <div class="catalog-filters">
+        <input
+          id="catalog-search"
+          class="filter-control"
+          type="search"
+          placeholder="Поиск по названию (AniList / Jikan)..."
+          autocomplete="off"
+        />
+
+        <select id="filter-genre" class="filter-control">
+          <option value="all">Все жанры</option>
+        </select>
+
+        <select id="filter-api-score" class="filter-control">
+          <option value="0">Общая оценка: любая</option>
+          <option value="9">Общая оценка: от 9.0</option>
+          <option value="8.5">Общая оценка: от 8.5</option>
+          <option value="8">Общая оценка: от 8.0</option>
+        </select>
+
+        <select id="filter-site-score" class="filter-control">
+          <option value="0">Оценка сайта: любая</option>
+          <option value="9">Оценка сайта: от 9.0</option>
+          <option value="8">Оценка сайта: от 8.0</option>
+          <option value="7">Оценка сайта: от 7.0</option>
+        </select>
+
+        <button id="reset-filters-btn" class="btn btn-secondary" type="button">Сбросить</button>
+      </div>
+
       <div id="catalog-grid" class="cards-grid"></div>
     </section>
 
+    <!-- Вкладка 3: Расписание -->
     <section class="tab-view" data-view="schedule" hidden>
       <div class="section-head">
         <h2 class="section-title">Расписание серий</h2>
         <div id="day-filters" class="chips">
-          <button class="chip active" data-day="monday" type="button">Пн</button>
+          <button class="chip" data-day="monday" type="button">Пн</button>
           <button class="chip" data-day="tuesday" type="button">Вт</button>
           <button class="chip" data-day="wednesday" type="button">Ср</button>
           <button class="chip" data-day="thursday" type="button">Чт</button>
@@ -73,11 +181,12 @@
       <div id="schedule-grid" class="cards-grid"></div>
     </section>
 
+    <!-- Вкладка 4: Мой список -->
     <section class="tab-view" data-view="library" hidden>
       <div id="guest-placeholder" class="guest-box">
-        <h2>Войдите, чтобы вести свой список</h2>
+        <h2>Войдите, чтобы вести облачный список</h2>
         <p>
-          После входа вы сможете добавлять аниме в личный трекер, отмечать серии и сохранять оценки в облаке.
+          После входа через Google или по почте вы сможете сохранять тайтлы, отмечать серии и ставить оценки.
         </p>
         <button id="guest-auth-btn" class="btn btn-primary" type="button">Войти или зарегистрироваться</button>
       </div>
@@ -87,11 +196,6 @@
           <div>
             <h2 class="section-title">Мой список</h2>
             <p id="library-stats" class="muted-text">Всего тайтлов: 0 • Просмотрено серий: 0</p>
-          </div>
-          <div class="io-actions">
-            <button id="export-btn" class="btn btn-secondary" type="button">Экспорт JSON</button>
-            <label class="btn btn-secondary" for="import-input">Импорт JSON</label>
-            <input id="import-input" type="file" accept=".json,application/json" hidden />
           </div>
         </div>
 
@@ -108,6 +212,26 @@
     </section>
   </main>
 
+  <!-- Подвал -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-info">
+        <span class="logo">Ani<span>Track</span></span>
+        <p class="footer-note">
+          Простой учебный пет-проект на чистом HTML, CSS и Vanilla JS. Создан для практики разработки и не является коммерческим сервисом.
+        </p>
+      </div>
+
+      <div class="footer-links">
+        <button class="footer-link" data-go-tab="home" type="button">Главная</button>
+        <button class="footer-link" data-go-tab="catalog" type="button">Каталог</button>
+        <button class="footer-link" data-go-tab="schedule" type="button">Расписание</button>
+        <a class="footer-link" href="https://github.com/MRLord001/project" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Модальное окно входа и регистрации -->
   <dialog id="auth-dialog" class="dialog dialog-sm">
     <div class="dialog-body">
       <button id="close-auth-btn" class="dialog-close" type="button">×</button>
@@ -116,6 +240,18 @@
         <button class="auth-tab active" data-mode="login" type="button">Вход</button>
         <button class="auth-tab" data-mode="register" type="button">Регистрация</button>
       </div>
+
+      <button id="google-auth-btn" class="btn-google" type="button">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path fill="#EA4335" d="M12 5c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 1.99 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.91 6.16-4.91z"/>
+          <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.76 2.91c2.2-2.03 3.66-5.02 3.66-8.73z"/>
+          <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09L2.18 7.07C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/>
+          <path fill="#34A853" d="M12 23c3.24 0 5.95-1.08 7.93-2.91l-3.76-2.91c-1.08.72-2.45 1.16-4.17 1.16-2.86 0-5.29-1.93-6.16-4.53L2.18 16.65C3.99 20.53 7.7 23 12 23z"/>
+        </svg>
+        <span>Продолжить через Google</span>
+      </button>
+
+      <div class="auth-divider"><span>или по почте</span></div>
 
       <form id="auth-form" class="form-stack">
         <label class="field">
@@ -135,6 +271,7 @@
     </div>
   </dialog>
 
+  <!-- Модальное окно детальной карточки + комментарии -->
   <dialog id="details-dialog" class="dialog">
     <div class="dialog-body">
       <button id="close-details-btn" class="dialog-close" type="button">×</button>
@@ -144,8 +281,15 @@
           <h2 id="modal-title" class="details-title"></h2>
           <p id="modal-orig-title" class="muted-text"></p>
           <p id="modal-meta" class="muted-text"></p>
+
+          <div class="scores-row">
+            <span id="modal-api-score" class="score-pill"></span>
+            <span id="modal-site-score" class="score-pill site"></span>
+          </div>
+
           <div id="modal-genres" class="genres-list"></div>
           <p id="modal-synopsis" class="details-desc"></p>
+          <button id="toggle-synopsis-btn" class="btn btn-secondary" type="button" hidden>Показать оригинал (EN)</button>
 
           <div class="tracker-controls">
             <label class="field">
@@ -160,7 +304,7 @@
             </label>
 
             <label class="field">
-              <span>Оценка</span>
+              <span>Моя оценка</span>
               <select id="modal-score" class="input">
                 <option value="0">Без оценки</option>
                 <option value="10">10 — Шедевр</option>
@@ -180,7 +324,7 @@
               <span>Прогресс серий</span>
               <div class="stepper">
                 <button id="ep-minus" class="btn btn-secondary" type="button">−1</button>
-                <span class="stepper-val"><b id="ep-current">0</b> / <span id="ep-total">?</span></span>
+                <span><b id="ep-current">0</b> / <span id="ep-total">?</span></span>
                 <button id="ep-plus" class="btn btn-primary" type="button">+1</button>
               </div>
             </div>
@@ -189,6 +333,29 @@
           <button id="modal-remove" class="btn btn-danger" type="button" hidden>Удалить из списка</button>
         </div>
       </div>
+
+      <div class="comments-section">
+        <div class="comments-head">
+          <h3 id="comments-heading" class="comments-title">Комментарии (0)</h3>
+          <span id="comment-author-hint" class="muted-text">Войдите, чтобы оставить комментарий</span>
+        </div>
+
+        <form id="comment-form" class="comment-form">
+          <textarea
+            id="comment-input"
+            class="comment-textarea"
+            placeholder="Поделитесь мнением о тайтле..."
+            maxlength="500"
+            required
+          ></textarea>
+          <div class="comment-form-footer">
+            <span class="muted-text">До 500 символов</span>
+            <button id="comment-submit-btn" class="btn btn-primary" type="submit">Отправить комментарий</button>
+          </div>
+        </form>
+
+        <div id="comments-list" class="comments-list"></div>
+      </div>
     </div>
   </dialog>
 
@@ -196,15 +363,20 @@
 
   <template id="card-tpl">
     <article class="card" data-uid="">
-      <div class="card-cover">
+      <div class="card-cover" data-action="details" title="Открыть подробности и комментарии">
         <img class="card-img" src="" alt="" loading="lazy" />
-        <span class="card-rating"></span>
+        <div class="card-ratings">
+          <span class="card-rating"></span>
+          <span class="card-site-rating" hidden></span>
+        </div>
         <span class="card-status" hidden></span>
+        <span class="demo-ribbon">ВРЕМЕННО ДЕМО</span>
         <span class="card-airing" hidden></span>
       </div>
       <div class="card-body">
-        <h3 class="card-title"></h3>
+        <h3 class="card-title" data-action="details"></h3>
         <p class="card-meta"></p>
+        <div class="card-tags"></div>
         <div class="card-footer">
           <button class="btn btn-primary" data-action="quick-add" type="button">+ В список</button>
           <button class="btn btn-secondary" data-action="details" type="button">Инфо</button>
@@ -215,13 +387,16 @@
 
   <template id="library-card-tpl">
     <article class="card" data-uid="">
-      <div class="card-cover">
+      <div class="card-cover" data-action="details" title="Открыть подробности и комментарии">
         <img class="card-img" src="" alt="" loading="lazy" />
-        <span class="card-rating"></span>
+        <div class="card-ratings">
+          <span class="card-rating"></span>
+        </div>
         <span class="card-status"></span>
+        <span class="demo-ribbon">ВРЕМЕННО ДЕМО</span>
       </div>
       <div class="card-body">
-        <h3 class="card-title"></h3>
+        <h3 class="card-title" data-action="details"></h3>
         <p class="card-progress"></p>
         <div class="progress">
           <div class="progress-fill"></div>
