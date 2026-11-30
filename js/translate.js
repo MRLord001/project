@@ -1,7 +1,26 @@
+import { translateGenres } from './genres.js?v=7';
+
 const SHIKIMORI_API = 'https://shikimori.one/api';
+const STORAGE_KEY = 'anitrack_ru_titles_v1';
+
 const titleCache = new Map();
 const detailsCache = new Map();
 const mtCache = new Map();
+
+try {
+  const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || '{}');
+  Object.entries(saved).forEach(([id, title]) => titleCache.set(Number(id), title));
+} catch {}
+
+function persistTitleCache() {
+  try {
+    const obj = {};
+    titleCache.forEach((val, key) => {
+      if (val) obj[key] = val;
+    });
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(obj));
+  } catch {}
+}
 
 export function hasCyrillic(text) {
   return typeof text === 'string' && /[а-яёА-ЯЁ]/.test(text);
@@ -26,54 +45,95 @@ export function cleanSynopsisText(text) {
     .trim();
 }
 
-export async function localizeAnimeTitles(items) {
-  if (!Array.isArray(items) || !items.length) return items;
-
-  const missingIds = [];
+export function applyCachedTitles(items) {
+  if (!Array.isArray(items)) return items;
   items.forEach((anime) => {
     const malId = extractMalId(anime.uid);
-    if (!malId) return;
-    if (titleCache.has(malId)) {
+    if (malId && titleCache.has(malId)) {
       const cachedRu = titleCache.get(malId);
       if (cachedRu) {
         anime.ruTitle = cachedRu;
         anime.title = cachedRu;
       }
-    } else if (!missingIds.includes(malId)) {
+    }
+  });
+  return items;
+}
+
+// Очередь ID для объединения параллельных запросов в один пакет
+let pendingIds = new Set();
+let pendingResolvers = [];
+let batchTimer = null;
+
+function flushShikimoriBatch() {
+  const ids = [...pendingIds];
+  const resolvers = pendingResolvers;
+  pendingIds = new Set();
+  pendingResolvers = [];
+  batchTimer = null;
+
+  if (!ids.length) {
+    resolvers.forEach((r) => r());
+    return;
+  }
+
+  fetch(`${SHIKIMORI_API}/animes?ids=${ids.slice(0, 50).join(',')}&limit=50`, {
+    headers: { Accept: 'application/json' },
+  })
+    .then((res) => (res.ok ? res.json() : []))
+    .then((list) => {
+      const found = new Map();
+      (Array.isArray(list) ? list : []).forEach((entry) => {
+        found.set(Number(entry.id), (entry.russian || '').trim());
+      });
+      ids.forEach((id) => {
+        titleCache.set(id, found.get(id) || '');
+      });
+      persistTitleCache();
+    })
+    .catch(() => {})
+    .finally(() => {
+      resolvers.forEach((r) => r());
+    });
+}
+
+function queueIdsFetch(ids) {
+  return new Promise((resolve) => {
+    ids.forEach((id) => pendingIds.add(id));
+    pendingResolvers.push(resolve);
+    if (!batchTimer) {
+      batchTimer = setTimeout(flushShikimoriBatch, 60);
+    }
+  });
+}
+
+export async function localizeAnimeTitles(items) {
+  if (!Array.isArray(items) || !items.length) return items;
+  applyCachedTitles(items);
+
+  const missingIds = [];
+  items.forEach((anime) => {
+    const malId = extractMalId(anime.uid);
+    if (malId && !titleCache.has(malId) && !missingIds.includes(malId)) {
       missingIds.push(malId);
     }
   });
 
   if (missingIds.length) {
-    try {
-      const res = await fetch(
-        `${SHIKIMORI_API}/animes?ids=${missingIds.join(',')}&limit=${Math.min(50, missingIds.length)}`,
-        { headers: { Accept: 'application/json' } }
-      );
-      if (res.ok) {
-        const list = await res.json();
-        const foundMap = new Map();
-        (Array.isArray(list) ? list : []).forEach((entry) => {
-          const ru = (entry.russian || '').trim();
-          foundMap.set(Number(entry.id), ru);
-        });
+    await queueIdsFetch(missingIds);
+    applyCachedTitles(items);
 
-        missingIds.forEach((id) => {
-          titleCache.set(id, foundMap.get(id) || '');
-        });
-
-        items.forEach((anime) => {
-          const malId = extractMalId(anime.uid);
-          const ru = malId ? titleCache.get(malId) : '';
-          if (ru) {
-            anime.ruTitle = ru;
-            anime.title = ru;
+    // Обновляем уже отрисованные заголовки карточек на странице без перерисовки сетки
+    items.forEach((anime) => {
+      if (!anime.ruTitle) return;
+      document
+        .querySelectorAll(`[data-uid="${anime.uid}"] .card-title`)
+        .forEach((el) => {
+          if (el.textContent !== anime.ruTitle) {
+            el.textContent = anime.ruTitle;
           }
         });
-      }
-    } catch {
-      // Если Shikimori временно недоступен — оставляем чистые оригинальные названия без машинного перевода
-    }
+    });
   }
 
   return items;
@@ -92,7 +152,10 @@ export async function fetchShikimoriDetails(uid) {
 
     const data = await res.json();
     const ruTitle = (data.russian || '').trim();
-    if (ruTitle) titleCache.set(malId, ruTitle);
+    if (ruTitle) {
+      titleCache.set(malId, ruTitle);
+      persistTitleCache();
+    }
 
     const result = {
       ruTitle,
@@ -116,7 +179,7 @@ export async function searchShikimori(query, signal) {
   if (!res.ok) throw new Error(`Shikimori HTTP ${res.status}`);
   const list = await res.json();
 
-  return (Array.isArray(list) ? list : []).map((item) => {
+  const items = (Array.isArray(list) ? list : []).map((item) => {
     const malId = Number(item.id);
     const ru = (item.russian || '').trim();
     if (ru) titleCache.set(malId, ru);
@@ -136,11 +199,16 @@ export async function searchShikimori(query, signal) {
       format: (item.kind || 'TV').toUpperCase(),
       season: year ? `${year}` : 'Онгоинг',
       year,
-      genres: [],
+      genres: translateGenres(
+        Array.isArray(item.genres) ? item.genres.map((g) => g.russian || g.name) : []
+      ),
       synopsis: '',
       airingInfo: null,
     };
   });
+
+  persistTitleCache();
+  return items;
 }
 
 export async function fallbackTranslateSynopsis(enText) {

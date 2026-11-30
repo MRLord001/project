@@ -1,4 +1,5 @@
-import { getCatalog, getSeasonSection, getYearSection, getSchedule } from './api.js';
+import { CATALOG_GENRES } from './genres.js?v=7';
+import { getCatalog, getSeasonSection, getYearSection, getSchedule } from './api.js?v=7';
 import {
   signInWithGoogle,
   handleOAuthCallback,
@@ -7,7 +8,7 @@ import {
   signUpWithEmail,
   signOut,
   getDisplayName,
-} from './auth.js?v=6';
+} from './auth.js?v=7';
 import {
   fetchSiteRatings,
   fetchUserLibrary,
@@ -16,7 +17,7 @@ import {
   fetchComments,
   addComment,
   deleteComment,
-} from './db.js?v=6';
+} from './db.js?v=7';
 import {
   renderSkeletons,
   renderCards,
@@ -24,9 +25,9 @@ import {
   fillDetailsModal,
   renderCommentsList,
   showToast,
-} from './ui.js';
+} from './ui.js?v=7';
 import { debounce, getTodayKey } from './utils.js';
-import { fetchShikimoriDetails, fallbackTranslateSynopsis, localizeAnimeTitles, cleanSynopsisText, hasCyrillic } from './translate.js';
+import { fetchShikimoriDetails, fallbackTranslateSynopsis, localizeAnimeTitles, cleanSynopsisText, hasCyrillic } from './translate.js?v=7';
 
 const state = {
   tab: 'home',
@@ -679,6 +680,21 @@ onAuthStateChange(async (event, session) => {
     }
   }
 });
+
+(function initRussianGenresSelect() {
+  const genreSelect = document.querySelector('#genre-filter, #catalog-genre');
+  if (!genreSelect) return;
+  genreSelect.innerHTML = '<option value="">Все жанры</option>';
+  CATALOG_GENRES.forEach((g) => {
+    const opt = document.createElement('option');
+    opt.value = g.ru;
+    opt.textContent = g.ru;
+    genreSelect.appendChild(opt);
+  });
+  genreSelect.addEventListener('change', () => {
+    if (typeof loadCatalog === 'function') loadCatalog();
+  });
+})();
 
 // Инициализация приложения
 async function init() {

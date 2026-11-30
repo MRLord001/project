@@ -1,4 +1,5 @@
 import { stripHtml, SEASON_LABELS } from '../utils.js';
+import { translateGenres } from '../genres.js?v=7';
 
 const BASE_URL = 'https://api.jikan.moe/v4';
 
@@ -6,6 +7,11 @@ function normalizeItem(item) {
   const year = item.year || item.aired?.prop?.from?.year || null;
   const seasonWord = item.season ? SEASON_LABELS[item.season.toUpperCase()] || '' : '';
   const seasonLabel = [seasonWord, year].filter(Boolean).join(' ') || 'Онгоинг';
+
+  const rawGenres = [
+    ...(Array.isArray(item.genres) ? item.genres.map((g) => g.name) : []),
+    ...(Array.isArray(item.themes) ? item.themes.map((g) => g.name) : []),
+  ];
 
   return {
     uid: `mal_${item.mal_id}`,
@@ -17,7 +23,7 @@ function normalizeItem(item) {
     format: item.type || 'TV',
     season: seasonLabel,
     year,
-    genres: Array.isArray(item.genres) ? item.genres.map((g) => g.name) : [],
+    genres: translateGenres(rawGenres),
     synopsis: stripHtml(item.synopsis),
     airingInfo: item.broadcast?.time ? `${item.broadcast.time} (JST)` : null,
   };
@@ -51,8 +57,18 @@ export function fetchTopByYears(startYear, endYear, signal) {
   );
 }
 
-export function searchMedia(search, signal) {
-  return requestRest(`/anime?q=${encodeURIComponent(search)}&limit=24&sfw=true`, signal);
+export function searchMedia(search, signal, genreObj = null) {
+  const params = new URLSearchParams({ limit: '24', sfw: 'true' });
+  if (search && search.trim()) {
+    params.set('q', search.trim());
+  } else {
+    params.set('order_by', 'score');
+    params.set('sort', 'desc');
+  }
+  if (genreObj?.malId) {
+    params.set('genres', String(genreObj.malId));
+  }
+  return requestRest(`/anime?${params.toString()}`, signal);
 }
 
 export function fetchScheduleByDay(dayKey, signal) {

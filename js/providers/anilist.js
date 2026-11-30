@@ -1,4 +1,5 @@
 import { stripHtml, DAYS_ORDER, SEASON_LABELS } from '../utils.js';
+import { translateGenres } from '../genres.js?v=7';
 
 const ENDPOINT = 'https://graphql.anilist.co';
 
@@ -40,7 +41,7 @@ function normalizeMedia(media, airingOverride = null) {
     format: media.format || 'TV',
     season: seasonLabel,
     year: media.seasonYear || null,
-    genres: media.genres || [],
+    genres: translateGenres(media.genres || []),
     synopsis: stripHtml(media.description),
     airingInfo,
   };
@@ -106,17 +107,34 @@ export async function fetchTopByYears(startYear, endYear, signal) {
   return data.Page.media.map((item) => normalizeMedia(item));
 }
 
-export async function searchMedia(search, signal) {
+export async function searchMedia(search, signal, genreObj = null) {
+  const hasSearch = Boolean(search && search.trim());
+  const hasGenre = Boolean(genreObj?.anilist);
+
   const query = `
-    query ($search: String, $perPage: Int) {
+    query ($search: String, $genre: String, $perPage: Int) {
       Page(page: 1, perPage: $perPage) {
-        media(type: ANIME, search: $search, sort: POPULARITY_DESC, isAdult: false) {
+        media(
+          type: ANIME,
+          ${hasSearch ? 'search: $search,' : ''}
+          ${hasGenre ? 'genre_in: [$genre],' : ''}
+          sort: ${hasSearch ? 'POPULARITY_DESC' : 'SCORE_DESC'},
+          isAdult: false
+        ) {
           ${MEDIA_FIELDS}
         }
       }
     }
   `;
-  const data = await requestGraphQL(query, { search, perPage: 24 }, signal);
+  const data = await requestGraphQL(
+    query,
+    {
+      search: hasSearch ? search.trim() : undefined,
+      genre: hasGenre ? genreObj.anilist : undefined,
+      perPage: 24,
+    },
+    signal
+  );
   return data.Page.media.map((item) => normalizeMedia(item));
 }
 

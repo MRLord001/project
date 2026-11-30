@@ -1,3 +1,4 @@
+import { CATALOG_GENRES, translateGenres } from './genres.js?v=7';
 import { STATUS_LABELS } from './utils.js';
 
 const cardTpl = document.querySelector('#card-tpl');
