@@ -21,7 +21,7 @@
   - SQL-представление `anime_ratings_view` для автоматического расчёта средней оценки тайтлов среди пользователей сайта.
 - **Комментарии к тайтлам:** таблица `anime_comments` с RLS-политиками — чтение комментариев доступно всем посетителям, публикация и удаление собственных записей доступны авторизованным пользователям внутри модального окна.
 - **Расписание онгоингов:** сетка выхода свежих серий по дням недели с автоматическим определением текущего дня.
-- **Два источника данных + резервный каталог:** переключение между **AniList GraphQL API** и **Jikan REST API v4** на лету с автоматическим переходом на локальный резервный каталог при недоступности сети.
+- **Два источника данных + резервный каталог:** переключение между **AniList GraphQL API** и **AniLiberty REST API v1** на лету с автоматическим переходом на локальный резервный каталог при недоступности сети.
 
 ## Технологический стек
 - **HTML5:** семантическая разметка, шаблоны `<template>`, нативные модальные окна `<dialog>`, встроенная валидация форм (`required`, `minlength`, `type="email"`).
@@ -29,7 +29,7 @@
 - **Vanilla JavaScript (ES6+ Modules):**
   - **Нативный DOM API:** `querySelector`, `createElement`, `cloneNode`, `DocumentFragment`, делегирование событий (`addEventListener` + `closest()` + `dataset`), безопасный вывод пользовательского контента через `textContent`, `FormData`.
   - **Браузерные Web API:** `Fetch API` (REST и GraphQL), `AbortController`, `URLSearchParams`, `History API`.
-- **BaaS и внешние API:** Supabase (Auth + PostgreSQL REST API + RLS), Google Cloud OAuth 2.0, AniList GraphQL API, Jikan REST API v4, Shikimori API.
+- **BaaS и внешние API:** Supabase (Auth + PostgreSQL REST API + RLS), Google Cloud OAuth 2.0, AniList GraphQL API, AniLiberty REST API v1, Shikimori API.
 
 ## Структура и статус разработки проекта
 ```text
@@ -53,4 +53,4 @@ project/
     │   └── fallback.js     ✅
     └── providers/
         ├── anilist.js      ✅
-        └── jikan.js        ✅
+        └── aniliberty.js        ✅

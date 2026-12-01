@@ -1,5 +1,5 @@
-import { CATALOG_GENRES } from './genres.js?v=9';
-import { getCatalog, getSeasonSection, getYearSection, getSchedule } from './api.js?v=9';
+import { CATALOG_GENRES } from './genres.js?v=10';
+import { getCatalog, getSeasonSection, getYearSection, getSchedule } from './api.js?v=10';
 import {
   signInWithGoogle,
   handleOAuthCallback,
@@ -25,9 +25,9 @@ import {
   fillDetailsModal,
   renderCommentsList,
   showToast,
-} from './ui.js?v=9';
+} from './ui.js?v=10';
 import { debounce, getTodayKey } from './utils.js';
-import { fetchShikimoriDetails, fallbackTranslateSynopsis, localizeAnimeTitles, cleanSynopsisText, hasCyrillic } from './translate.js?v=9';
+import { fetchShikimoriDetails, fallbackTranslateSynopsis, localizeAnimeTitles, cleanSynopsisText, hasCyrillic } from './translate.js?v=10';
 
 const state = {
   tab: 'home',
@@ -74,7 +74,7 @@ function updateSourceBadge(isFallback) {
     apiBadge.textContent = 'Резерв';
     apiBadge.classList.add('fallback');
   } else {
-    apiBadge.textContent = state.provider === 'anilist' ? 'AniList' : 'Jikan';
+    apiBadge.textContent = state.provider === 'anilist' ? 'AniList' : 'AniLiberty';
     apiBadge.classList.remove('fallback');
   }
 }

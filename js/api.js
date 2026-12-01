@@ -1,18 +1,18 @@
-import * as anilist from './providers/anilist.js?v=9';
-import * as jikan from './providers/jikan.js?v=9';
+import * as anilist from './providers/anilist.js?v=10';
+import * as aniliberty from './providers/aniliberty.js?v=10';
 import { FALLBACK_ANIME } from './data/fallback.js';
 import {
   applyCachedTitles,
   localizeAnimeTitles,
   searchShikimori,
   hasCyrillic,
-} from './translate.js?v=9';
-import { findCatalogGenre, translateGenres } from './genres.js?v=9';
+} from './translate.js?v=10';
+import { findCatalogGenre, translateGenres } from './genres.js?v=10';
 
-const PROVIDERS = { anilist, jikan };
+const PROVIDERS = { anilist, aniliberty };
 const cache = new Map();
 const controllers = new Map();
-const API_CACHE_PREFIX = 'anitrack_api_v2:';
+const API_CACHE_PREFIX = 'anitrack_api_v3:';
 const API_TTL_MS = 15 * 60 * 1000;
 
 function readSessionCache(key) {
@@ -82,7 +82,6 @@ async function runCached(channel, key, loader, fallbackFn) {
     cache.set(key, result);
     writeSessionCache(key, result);
 
-    // Запускаем перевод названий в фоне, не задерживая отрисовку карточек
     localizeAnimeTitles(items).then(() => {
       writeSessionCache(key, result);
     });
@@ -105,7 +104,7 @@ export function getCatalog(providerName, query = '', genreValue = '') {
     key,
     async (signal) => {
       if (!cleanQuery && !genreObj) return provider.fetchTrending(signal);
-      if (hasCyrillic(cleanQuery)) {
+      if (providerName !== 'aniliberty' && hasCyrillic(cleanQuery)) {
         const list = await searchShikimori(cleanQuery, signal);
         return genreObj ? list.filter((a) => a.genres.includes(genreObj.ru)) : list;
       }
