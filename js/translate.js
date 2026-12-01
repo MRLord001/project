@@ -235,3 +235,19 @@ export async function fallbackTranslateSynopsis(enText) {
     return clean;
   }
 }
+export async function findSynopsisByTitle(originalTitle, ruTitle = '') {
+  const queries = [originalTitle, ruTitle]
+    .map((q) => (q || '').trim())
+    .filter((q, idx, arr) => q.length >= 2 && arr.indexOf(q) === idx);
+
+  for (const q of queries) {
+    try {
+      const found = await searchShikimori(q);
+      if (found?.length) {
+        const details = await fetchShikimoriDetails(found[0].uid);
+        if (details?.description) return details.description;
+      }
+    } catch {}
+  }
+  return '';
+}

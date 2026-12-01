@@ -1083,3 +1083,134 @@ dialog {
 ::-webkit-scrollbar-corner {
   background: transparent;
 }
+/* === MODAL V1 OLED AMBIENT === */
+dialog.v1-ambient-dialog {
+  position: relative;
+  background: #000000;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 24px;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.92);
+  overflow-x: hidden;
+}
+
+.v1-backdrop-glow {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 260px;
+  background-image: var(--v1-poster-url, none);
+  background-size: cover;
+  background-position: center 20%;
+  filter: blur(52px) saturate(1.4);
+  opacity: 0.24;
+  pointer-events: none;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 15%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 15%, transparent 100%);
+}
+
+.v1-status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.v1-pill-btn {
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.045);
+  color: #9aa2b4;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: 0.16s ease;
+}
+
+.v1-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #ffffff;
+}
+
+.v1-pill-btn.active {
+  background: var(--accent, #ff6b3d);
+  border-color: var(--accent, #ff6b3d);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(255, 107, 61, 0.28);
+}
+
+.v1-score-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.v1-score-btn {
+  width: 29px;
+  height: 29px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.045);
+  color: #9aa2b4;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.15s ease;
+}
+
+.v1-score-btn:hover {
+  border-color: #fbbf24;
+  color: #ffffff;
+}
+
+.v1-score-btn.active {
+  background: rgba(251, 191, 36, 0.18);
+  border-color: #fbbf24;
+  color: #fbbf24;
+}
+
+.v1-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.v1-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--accent, #ff6b3d), #ff9c7a);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.v1-guest-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 15px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  font-size: 13px;
+  color: #9aa2b4;
+}
+
+.v1-guest-login-btn {
+  padding: 8px 16px;
+  border-radius: 10px;
+  border: none;
+  background: var(--accent, #ff6b3d);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.v1-guest-login-btn:hover {
+  filter: brightness(1.1);
+}

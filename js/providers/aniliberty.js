@@ -228,3 +228,15 @@ export async function fetchScheduleByDay(dayKey, signal) {
       return normalizeRelease(rel, airingInfo);
     });
 }
+export async function fetchLibertyReleaseById(uid) {
+  if (!uid || !uid.startsWith('lib_')) return null;
+  const id = uid.slice(4);
+  if (!id) return null;
+  try {
+    const data = await requestLiberty(`/anime/releases/${encodeURIComponent(id)}`);
+    if (!data) return null;
+    return normalizeRelease(data);
+  } catch {
+    return null;
+  }
+}
