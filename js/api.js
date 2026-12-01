@@ -1,13 +1,13 @@
-import * as anilist from './providers/anilist.js?v=7';
-import * as jikan from './providers/jikan.js?v=7';
+import * as anilist from './providers/anilist.js?v=9';
+import * as jikan from './providers/jikan.js?v=9';
 import { FALLBACK_ANIME } from './data/fallback.js';
 import {
   applyCachedTitles,
   localizeAnimeTitles,
   searchShikimori,
   hasCyrillic,
-} from './translate.js?v=7';
-import { findCatalogGenre, translateGenres } from './genres.js?v=7';
+} from './translate.js?v=9';
+import { findCatalogGenre, translateGenres } from './genres.js?v=9';
 
 const PROVIDERS = { anilist, jikan };
 const cache = new Map();
@@ -125,7 +125,7 @@ export function getSeasonSection(providerName, seasonKey) {
     key,
     (signal) =>
       seasonKey === 'all'
-        ? provider.fetchTrending(signal).then((list) => list.slice(0, 8))
+        ? provider.fetchTrending(signal, 8).then((list) => list.slice(0, 8))
         : provider.fetchSeasonTop(seasonKey, year, signal),
     () => getNormalizedFallback().slice(0, 4)
   );
