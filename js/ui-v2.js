@@ -1104,3 +1104,197 @@ if (document.readyState === 'loading') {
 } else {
   bootstrapUI();
 }
+// === V2 CARD GRID BUILDER ===
+const STATUS_BADGE_MAP = {
+  'Смотрю': 'watching',
+  'В планах': 'planned',
+  'Просмотрено': 'completed',
+  'Брошено': 'dropped',
+};
+
+function upgradeCardToV2(card) {
+  if (!card || card.dataset.v2CardBuilt === '1') return;
+  const img = card.querySelector('img');
+  if (!img) return;
+
+  card.dataset.v2CardBuilt = '1';
+  card.classList.add('v2-grid-card');
+
+  const uid = card.dataset.uid || '';
+  const rawText = card.textContent || '';
+
+  // Источник
+  const isLiberty = uid.startsWith('lib_') || /\bAniLiberty\b/i.test(rawText);
+  const sourceLabel = isLiberty ? 'AniLiberty' : 'AniList';
+
+  // Заголовок
+  const titleNode = card.querySelector('h3, h4, .card-title, [class*="title"]');
+  const title = (titleNode?.textContent || img.alt || 'Без названия').trim();
+
+  // Статус в списке
+  let statusLabel = '';
+  let statusKey = '';
+  for (const el of card.querySelectorAll('span, div, p')) {
+    const t = el.textContent.trim();
+    if (STATUS_BADGE_MAP[t]) {
+      statusLabel = t;
+      statusKey = STATUS_BADGE_MAP[t];
+      break;
+    }
+  }
+
+  // Оценка API и оценка сайта
+  let apiScore = '';
+  let siteScore = '';
+  for (const el of card.querySelectorAll('span, div, p')) {
+    if (el.children.length > 0) continue;
+    const t = el.textContent.trim();
+    const siteMatch = t.match(/Сайт:\s*★?\s*(\d+(?:\.\d+)?)/i);
+    if (siteMatch) {
+      siteScore = `Сайт: ★ ${siteMatch[1]}`;
+      continue;
+    }
+    const scoreMatch = t.match(/^★\s*(\d+(?:\.\d+)?)$/);
+    if (scoreMatch && !apiScore) {
+      apiScore = `★ ${scoreMatch[1]}`;
+    }
+  }
+  if (!apiScore) {
+    const fallbackMatch = rawText.match(/★\s*(\d+(?:\.\d+)?)/);
+    apiScore = fallbackMatch ? `★ ${fallbackMatch[1]}` : '★ —';
+  }
+
+  // Год, количество серий и статус выхода
+  const yearMatch = rawText.match(/\b(19\d{2}|20\d{2})\b/);
+  const yearStr = yearMatch ? yearMatch[1] : '';
+
+  const epMatch = rawText.match(/(\d+|\?)\s*эп\./);
+  const epStr = epMatch ? `${epMatch[1]} эп.` : '';
+
+  const metaLeft = [yearStr, epStr].filter(Boolean).join(' • ') || 'Аниме';
+
+  let airingStr = '';
+  for (const el of card.querySelectorAll('span, div, p')) {
+    if (el.children.length > 0) continue;
+    const t = el.textContent.trim();
+    if (/^(Вышло эп\.\s*\d+|Ожидается.*|(Пн|Вт|Ср|Чт|Пт|Сб|Вс)\s*•.*)$/i.test(t)) {
+      airingStr = t;
+      break;
+    }
+  }
+  if (!airingStr) {
+    airingStr = epStr || '? эп.';
+  }
+
+  // Жанры
+  const skipTokens = new Set([
+    title,
+    sourceLabel,
+    statusLabel,
+    apiScore,
+    siteScore,
+    metaLeft,
+    airingStr,
+    yearStr,
+    epStr,
+    'Подробнее',
+  ]);
+  const genres = [];
+  for (const el of card.querySelectorAll('span, li')) {
+    if (el.children.length > 0) continue;
+    const t = el.textContent.trim();
+    if (
+      t.length >= 2 &&
+      t.length <= 24 &&
+      !skipTokens.has(t) &&
+      !/^★/.test(t) && !/демо/i.test(t) &&
+      !/^Сайт:/i.test(t) &&
+      !/эп\./i.test(t) &&
+      !/^\d{4}$/.test(t) &&
+      !genres.includes(t)
+    ) {
+      genres.push(t);
+    }
+    if (genres.length >= 3) break;
+  }
+
+  // Пересобираем внутреннюю разметку карточки под эталонный вид
+  const posterWrap = document.createElement('div');
+  posterWrap.className = 'v2-card-poster';
+
+  img.removeAttribute('style');
+  img.loading = 'lazy';
+  posterWrap.appendChild(img);
+
+  const scoreBadge = document.createElement('span');
+  scoreBadge.className = 'v2-card-score';
+  scoreBadge.textContent = apiScore;
+  posterWrap.appendChild(scoreBadge);
+
+  if (statusKey) {
+    const stBadge = document.createElement('span');
+    stBadge.className = 'v2-card-status';
+    stBadge.dataset.st = statusKey;
+    stBadge.textContent = statusLabel;
+    posterWrap.appendChild(stBadge);
+  }
+
+  const srcBadge = document.createElement('span');
+  srcBadge.className = `v2-card-source ${isLiberty ? 'liberty' : 'anilist'}`;
+  srcBadge.textContent = sourceLabel;
+  posterWrap.appendChild(srcBadge);
+
+  const airBadge = document.createElement('span');
+  airBadge.className = 'v2-card-airing';
+  airBadge.textContent = airingStr;
+  posterWrap.appendChild(airBadge);
+
+  const bodyWrap = document.createElement('div');
+  bodyWrap.className = 'v2-card-body';
+
+  const titleEl = document.createElement('div');
+  titleEl.className = 'v2-card-title';
+  titleEl.textContent = title;
+  bodyWrap.appendChild(titleEl);
+
+  const metaRow = document.createElement('div');
+  metaRow.className = 'v2-card-meta';
+  const metaLeftSpan = document.createElement('span');
+  metaLeftSpan.textContent = metaLeft;
+  metaRow.appendChild(metaLeftSpan);
+
+  if (siteScore) {
+    const siteSpan = document.createElement('span');
+    siteSpan.className = 'v2-card-site-rating';
+    siteSpan.textContent = siteScore;
+    metaRow.appendChild(siteSpan);
+  }
+  bodyWrap.appendChild(metaRow);
+
+  if (genres.length) {
+    const genresRow = document.createElement('div');
+    genresRow.className = 'v2-card-genres';
+    genres.forEach((g) => {
+      const pill = document.createElement('span');
+      pill.className = 'v2-genre-pill';
+      pill.textContent = g;
+      genresRow.appendChild(pill);
+    });
+    bodyWrap.appendChild(genresRow);
+  }
+
+  card.innerHTML = '';
+  card.append(posterWrap, bodyWrap);
+}
+
+function upgradeAllCards() {
+  document.querySelectorAll('.anime-grid, .cards-grid, [id$="-grid"]').forEach((grid) => {
+    grid.classList.add('v2-anime-grid');
+    if (prefs.compactGrid) grid.classList.add('v2-compact-grid');
+  });
+
+  document.querySelectorAll('.anime-card, .card[data-uid], [data-uid].anime-card, [id$="-grid"] > article, [id$="-grid"] > div[data-uid]').forEach(upgradeCardToV2);
+}
+
+upgradeAllCards();
+setInterval(upgradeAllCards, 250);
