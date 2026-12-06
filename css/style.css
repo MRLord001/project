@@ -2293,3 +2293,20 @@ dialog.v2-glass-dialog.v2-profile-modal {
   border-radius: 12px;
   padding: 0 16px;
 }
+/* === COMPACT HEADER TWEAK === */
+header.v2-apple-header {
+  padding: 7px 14px !important;
+  border-radius: 18px !important;
+}
+
+header.v2-apple-header > div {
+  padding: 0 !important;
+  margin: 0 !important;
+  max-width: none !important;
+  width: 100% !important;
+}
+
+header.v2-apple-header nav {
+  margin-right: auto !important;
+  margin-left: 14px !important;
+}
