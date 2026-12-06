@@ -619,10 +619,28 @@ function getProfileKey() {
   return emailHint || 'default_user';
 }
 
+function detectHeaderUserLabel() {
+  const header = document.querySelector('header');
+  if (!header) return '';
+  const skip = /^(AniTrack|AniList|AniLiberty|Оба API|\d+)$/i;
+  for (const el of header.querySelectorAll('span, div, p')) {
+    if (el.children.length > 0) continue;
+    if (el.closest('nav, button, a, label, #v2-header-avatar-pill, [data-provider]')) continue;
+    const txt = el.textContent.trim();
+    if (txt && !skip.test(txt)) {
+      el.hidden = true;
+      header.dataset.v2DetectedNick = txt;
+      return txt;
+    }
+  }
+  return header.dataset.v2DetectedNick || '';
+}
+
 function getEffectiveProfile() {
+  const detected = detectHeaderUserLabel();
   const saved = loadSavedProfiles()[getProfileKey()] || {};
   return {
-    nick: saved.nick || 'Профиль',
+    nick: saved.nick || detected || 'Профиль',
     avatar: saved.avatar !== undefined ? saved.avatar : '',
   };
 }

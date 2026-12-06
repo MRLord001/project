@@ -2004,3 +2004,53 @@ main, .container {
   border: 1px solid rgba(255, 255, 255, 0.09);
   color: #8b93a5;
 }
+/* === SINGLE-ROW HEADER FIX === */
+header.v2-apple-header {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  padding: 9px 16px !important;
+  width: min(1280px, calc(100% - 24px)) !important;
+}
+
+header.v2-apple-header > div {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+header.v2-apple-header nav {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 3px !important;
+  flex-shrink: 0 !important;
+}
+
+header.v2-apple-header nav button {
+  padding: 6px 11px !important;
+  font-size: 13px !important;
+  white-space: nowrap !important;
+}
+
+header.v2-apple-header input[type="search"],
+header.v2-apple-header input[type="text"] {
+  width: 145px !important;
+  min-width: 110px !important;
+  max-width: 165px !important;
+  height: 36px !important;
+  padding: 0 12px !important;
+  font-size: 13px !important;
+}
+
+header.v2-apple-header button,
+header.v2-apple-header a {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
