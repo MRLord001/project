@@ -3,7 +3,8 @@ import { fetchLibertyReleaseById } from './providers/aniliberty.js';
 import { findSynopsisByTitle } from './translate.js';
 
 const PREFS_KEY = 'anitrack_ui_prefs_v2';
-const AVATAR_STORE_KEY = 'anitrack_user_profiles_v2';
+const PROFILE_STORE_KEY = 'anitrack_user_profiles_v2';
+const LIB_SNAP_PREFIX = 'anitrack_v2_lib_snap:';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'Не в списке' },
@@ -13,11 +14,25 @@ const STATUS_OPTIONS = [
   { value: 'dropped', label: 'Брошено' },
 ];
 
+const STATUS_BADGE_MAP = {
+  'Смотрю': 'watching',
+  'В планах': 'planned',
+  'Просмотрено': 'completed',
+  'Брошено': 'dropped',
+};
+
+const COVER_PRESETS = [
+  { bg: 'linear-gradient(125deg, #2e1065 0%, #7c2d12 52%, #090a0f 100%)', dot: '#7c2d12' },
+  { bg: 'linear-gradient(125deg, #0c4a6e 0%, #1e1b4b 55%, #090a0f 100%)', dot: '#0284c7' },
+  { bg: 'linear-gradient(125deg, #064e3b 0%, #111827 60%, #090a0f 100%)', dot: '#10b981' },
+  { bg: 'linear-gradient(125deg, #4c0519 0%, #1f2937 60%, #090a0f 100%)', dot: '#e11d48' },
+];
+
 function makePresetAvatar(initials, c1, c2) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
     <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>
     <rect width="200" height="200" fill="url(#g)"/>
-    <text x="100" y="114" fill="#ffffff" font-family="-apple-system,sans-serif" font-size="68" font-weight="800" text-anchor="middle">${initials}</text>
+    <text x="100" y="102" dominant-baseline="central" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="66" font-weight="800" text-anchor="middle">${initials}</text>
   </svg>`;
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
 }
@@ -28,6 +43,49 @@ const PRESET_AVATARS = [
   makePresetAvatar('MA', '#a855f7', '#0f172a'),
   makePresetAvatar('SI', '#10b981', '#064e3b'),
 ];
+
+const DEMO_USERS = {
+  Gojo_Satoru: {
+    nick: 'Gojo_Satoru',
+    id: '2088',
+    online: true,
+    bio: 'Смотрю все новинки сезона в день выхода. Люблю тёмное фэнтези и сёнены.',
+    banner: COVER_PRESETS[1].bg,
+    avatar: PRESET_AVATARS[1],
+    privacy: { profile: 'all', list: 'all' },
+    commentsCount: 34,
+    items: [
+      { title: 'Провожающая в последний путь Фрирен', status: 'completed', score: 10 },
+      { title: 'Магическая битва 2', status: 'completed', score: 10 },
+      { title: 'Врата Штейна', status: 'watching', score: 9 },
+    ],
+  },
+  Mikasa_Ackerman: {
+    nick: 'Mikasa_Ackerman',
+    id: '3104',
+    online: false,
+    bio: 'Пересматриваю классику 2010-х. Список открыт только для друзей.',
+    banner: COVER_PRESETS[3].bg,
+    avatar: PRESET_AVATARS[2],
+    privacy: { profile: 'all', list: 'friends' },
+    commentsCount: 19,
+    items: [
+      { title: 'Провожающая в последний путь Фрирен', status: 'completed', score: 9 },
+      { title: 'Врата Штейна', status: 'completed', score: 10 },
+    ],
+  },
+  Senku_Ishigami: {
+    nick: 'Senku_Ishigami',
+    id: '4019',
+    online: true,
+    bio: 'Научная фантастика и триллеры на 10 миллиардов процентов.',
+    banner: COVER_PRESETS[2].bg,
+    avatar: PRESET_AVATARS[3],
+    privacy: { profile: 'all', list: 'private' },
+    commentsCount: 51,
+    items: [{ title: 'Врата Штейна', status: 'completed', score: 10 }],
+  },
+};
 
 const APPLE_GEAR_SVG = `
   <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
@@ -44,6 +102,10 @@ function loadPrefs() {
       compactGrid: false,
       accent: '#ff6b3d',
       accentGlow: 'rgba(255, 107, 61, 0.28)',
+      privProfile: 'all',
+      privList: 'all',
+      privOnline: true,
+      privRequests: 'all',
       ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'),
     };
   } catch {
@@ -52,6 +114,10 @@ function loadPrefs() {
       compactGrid: false,
       accent: '#ff6b3d',
       accentGlow: 'rgba(255, 107, 61, 0.28)',
+      privProfile: 'all',
+      privList: 'all',
+      privOnline: true,
+      privRequests: 'all',
     };
   }
 }
@@ -64,7 +130,7 @@ function savePrefs(p) {
 
 function loadSavedProfiles() {
   try {
-    return JSON.parse(localStorage.getItem(AVATAR_STORE_KEY) || '{}');
+    return JSON.parse(localStorage.getItem(PROFILE_STORE_KEY) || '{}');
   } catch {
     return {};
   }
@@ -74,7 +140,7 @@ function saveProfileLocal(key, patch) {
   try {
     const all = loadSavedProfiles();
     all[key] = { ...(all[key] || {}), ...patch };
-    localStorage.setItem(AVATAR_STORE_KEY, JSON.stringify(all));
+    localStorage.setItem(PROFILE_STORE_KEY, JSON.stringify(all));
   } catch {}
 }
 
@@ -93,11 +159,12 @@ function showV2Toast(message) {
 }
 
 const prefs = loadPrefs();
+let profilePageActive = false;
 
 function applyVisualPrefs() {
   document.documentElement.style.setProperty('--accent', prefs.accent);
   document.documentElement.style.setProperty('--accent-glow', prefs.accentGlow);
-  document.querySelectorAll('.anime-grid, .cards-grid').forEach((g) => {
+  document.querySelectorAll('.anime-grid, .cards-grid, .v2-anime-grid').forEach((g) => {
     g.classList.toggle('v2-compact-grid', Boolean(prefs.compactGrid));
   });
 }
@@ -136,9 +203,7 @@ function enhanceCatalogSelects() {
       const selected = opts.find((o) => o.value === select.value) || opts[0];
       const nextLabel = selected ? selected.textContent : 'Выбрать';
       const labelEl = trigger.querySelector('.v2-cselect-label');
-      if (labelEl.textContent !== nextLabel) {
-        labelEl.textContent = nextLabel;
-      }
+      if (labelEl.textContent !== nextLabel) labelEl.textContent = nextLabel;
 
       menu.innerHTML = '';
       opts.forEach((opt) => {
@@ -178,32 +243,15 @@ document.addEventListener('click', (e) => {
 });
 
 // =========================================================
-// 2. ЦВЕТА СТАТУСОВ НА КАРТОЧКАХ И МОДАЛКА АНИМЕ
+// 2. СИНХРОНИЗАЦИЯ ДАННЫХ ПРОФИЛЯ И СПИСКА ПОЛЬЗОВАТЕЛЯ
 // =========================================================
-function colorizeCardStatusBadges() {
-  document.querySelectorAll('.anime-card span, .card span, [data-uid] span').forEach((badge) => {
-    const txt = badge.textContent.trim();
-    let target = '';
-    if (txt === 'Смотрю') target = 'watching';
-    else if (txt === 'В планах') target = 'planned';
-    else if (txt === 'Просмотрено') target = 'completed';
-    else if (txt === 'Брошено') target = 'dropped';
-
-    if (target && badge.dataset.v2Status !== target) {
-      badge.dataset.v2Status = target;
-    }
-  });
-}
-
 function isUserLoggedIn() {
   const header = document.querySelector('header');
   if (!header) return false;
-
   const logoutBtn = [...header.querySelectorAll('button, a')].find(
     (b) => /выйти/i.test(b.textContent) && !b.hidden && b.offsetParent !== null
   );
   if (logoutBtn) return true;
-
   const loginBtn = [...header.querySelectorAll('button, a')].find(
     (b) => /войти/i.test(b.textContent)
   );
@@ -211,11 +259,146 @@ function isUserLoggedIn() {
   return loginBtn.hidden || loginBtn.style.display === 'none' || loginBtn.offsetParent === null;
 }
 
+function detectHeaderUserLabel() {
+  const header = document.querySelector('header');
+  if (!header) return '';
+  const skip = /^(AniTrack|AniList|AniLiberty|Оба API|\d+)$/i;
+  for (const el of header.querySelectorAll('span, div, p')) {
+    if (el.children.length > 0) continue;
+    if (el.closest('nav, button, a, label, #v2-header-avatar-pill, [data-provider]')) continue;
+    const txt = el.textContent.trim();
+    if (txt && !skip.test(txt)) {
+      el.hidden = true;
+      header.dataset.v2DetectedNick = txt;
+      return txt;
+    }
+  }
+  return header.dataset.v2DetectedNick || '';
+}
+
+function getProfileKey() {
+  const header = document.querySelector('header');
+  const emailHint = header?.querySelector('[title*="@"]')?.getAttribute('title');
+  const detected = detectHeaderUserLabel();
+  return emailHint || detected || 'default_user';
+}
+
+function getNumericUserId(key) {
+  let hash = 1042;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) % 8999;
+  }
+  return String(1000 + hash);
+}
+
+function getEffectiveProfile() {
+  const key = getProfileKey();
+  const detected = detectHeaderUserLabel();
+  const saved = loadSavedProfiles()[key] || {};
+  return {
+    key,
+    id: saved.id || getNumericUserId(key),
+    nick: saved.nick || detected || 'Профиль',
+    bio: saved.bio || 'Смотрю онгоинги и собираю коллекцию любимых тайтлов.',
+    banner: saved.banner || COVER_PRESETS[0].bg,
+    avatar: saved.avatar !== undefined ? saved.avatar : '',
+    friends: Array.isArray(saved.friends) ? saved.friends : ['Gojo_Satoru', 'Mikasa_Ackerman'],
+    requests: Array.isArray(saved.requests) ? saved.requests : ['Senku_Ishigami'],
+    activity: Array.isArray(saved.activity)
+      ? saved.activity
+      : [
+          { text: 'Профиль AniTrack синхронизирован с облаком', time: 'Сегодня', color: '#10b981' },
+        ],
+  };
+}
+
+function pushProfileActivity(text, color = '#ff6b3d') {
+  const prof = getEffectiveProfile();
+  const next = [{ text, time: 'Только что', color }, ...prof.activity].slice(0, 8);
+  saveProfileLocal(prof.key, { activity: next });
+  if (profilePageActive) renderProfileDashboard();
+}
+
+function loadLibrarySnapshot() {
+  const key = getProfileKey();
+  try {
+    return JSON.parse(localStorage.getItem(LIB_SNAP_PREFIX + key) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function saveLibrarySnapshot(map) {
+  const key = getProfileKey();
+  try {
+    localStorage.setItem(LIB_SNAP_PREFIX + key, JSON.stringify(map));
+  } catch {}
+}
+
+function harvestLibraryFromDOM() {
+  const snap = loadLibrarySnapshot();
+  let changed = false;
+
+  document.querySelectorAll('[data-uid]').forEach((card) => {
+    const uid = card.dataset.uid;
+    if (!uid) return;
+    const raw = card.textContent || '';
+    let status = '';
+    for (const [label, stKey] of Object.entries(STATUS_BADGE_MAP)) {
+      if (raw.includes(label)) {
+        status = stKey;
+        break;
+      }
+    }
+    const inLibSection = Boolean(card.closest('[id*="library"], [data-page="library"], [data-view="library"]'));
+    if (!status && !inLibSection) return;
+
+    const title = (
+      card.querySelector('.v2-card-title, h3, h4, [class*="title"]')?.textContent ||
+      card.querySelector('img')?.alt ||
+      snap[uid]?.title ||
+      'Тайтл'
+    ).trim();
+    const poster = card.querySelector('img')?.src || snap[uid]?.poster || '';
+    const epMatch = raw.match(/(\d+)\s*\/\s*(\d+)/);
+    const episodes = epMatch ? Number(epMatch[1]) : snap[uid]?.episodes || 0;
+    const userScoreMatch = raw.match(/Моя:\s*(\d+)/i);
+    const score = userScoreMatch ? Number(userScoreMatch[1]) : snap[uid]?.score || 0;
+
+    const prev = snap[uid] || {};
+    const nextEntry = {
+      uid,
+      title,
+      poster,
+      status: status || prev.status || 'watching',
+      episodes,
+      score,
+    };
+
+    if (
+      prev.status !== nextEntry.status ||
+      prev.title !== nextEntry.title ||
+      prev.poster !== nextEntry.poster ||
+      prev.score !== nextEntry.score ||
+      prev.episodes !== nextEntry.episodes
+    ) {
+      snap[uid] = nextEntry;
+      changed = true;
+    }
+  });
+
+  if (changed) saveLibrarySnapshot(snap);
+  return snap;
+}
+
+// =========================================================
+// 3. МОДАЛКА ИНФО ОБ АНИМЕ (.title-modal-box)
+// =========================================================
 function initAnimeDetailsModal() {
   const dialog = [...document.querySelectorAll('dialog')].find(
     (d) =>
       d.id !== 'v2-settings-dialog' &&
-      d.id !== 'v2-avatar-dialog' &&
+      d.id !== 'v2-friend-dialog' &&
       (d.textContent.includes('Прогресс серий') || d.querySelector('textarea'))
   );
   if (!dialog || dialog.dataset.v2ModalReady) return;
@@ -273,7 +456,6 @@ function initAnimeDetailsModal() {
         !p.textContent.includes('Войдите')
     );
 
-  // Скрываем старую подсказку входа в комментариях
   [...dialog.querySelectorAll('p, span, div')].forEach((el) => {
     if (!el.children.length && /Войдите,\s*чтобы оставить комментарий/i.test(el.textContent.trim())) {
       el.hidden = true;
@@ -298,7 +480,6 @@ function initAnimeDetailsModal() {
     h.textContent.includes('Комментарии')
   );
 
-  // Находим общий родительский блок секции комментариев и забираем из него контейнер списка сообщений
   let commentsRoot = commentForm?.parentElement || commentsHeading?.parentElement || null;
   while (commentsRoot && commentsRoot !== dialog && commentsHeading && !commentsRoot.contains(commentsHeading)) {
     commentsRoot = commentsRoot.parentElement;
@@ -319,7 +500,6 @@ function initAnimeDetailsModal() {
     });
   }
 
-  // Собираем эталонную структуру .title-modal-box
   const box = document.createElement('div');
   box.className = 'title-modal-box';
 
@@ -390,6 +570,24 @@ function initAnimeDetailsModal() {
   const trackerCard = document.createElement('div');
   trackerCard.className = 'tm-tracker-card';
 
+  function recordModalSnapshot(reasonText, reasonColor) {
+    const uid = dialog.dataset.uid || '';
+    const tName = (titleEl?.textContent || '').trim();
+    if (!uid || !tName) return;
+    const snap = loadLibrarySnapshot();
+    const curEpMatch = epRowEl?.textContent.match(/(\d+)\s*\//);
+    snap[uid] = {
+      uid,
+      title: tName,
+      poster: posterImg?.src || snap[uid]?.poster || '',
+      status: statusSelect?.value || '',
+      score: Number(scoreSelect?.value || 0),
+      episodes: curEpMatch ? Number(curEpMatch[1]) : snap[uid]?.episodes || 0,
+    };
+    saveLibrarySnapshot(snap);
+    if (reasonText) pushProfileActivity(reasonText, reasonColor);
+  }
+
   let statusPillsWrap = null;
   if (statusSelect) {
     const stBlock = document.createElement('div');
@@ -413,6 +611,12 @@ function initAnimeDetailsModal() {
         statusSelect.value = opt.value;
         statusSelect.dispatchEvent(new Event('change', { bubbles: true }));
         syncControls();
+        const tName = (titleEl?.textContent || '').trim();
+        const colorMap = { watching: '#3b82f6', planned: '#a855f7', completed: '#10b981', dropped: '#ef4444' };
+        recordModalSnapshot(
+          opt.value ? `Добавил «${tName}» в «${opt.label}»` : `Убрал «${tName}» из списка`,
+          colorMap[opt.value] || '#8b93a5'
+        );
       });
       statusPillsWrap.appendChild(btn);
     });
@@ -443,9 +647,15 @@ function initAnimeDetailsModal() {
       btn.dataset.setScore = String(i);
       btn.textContent = String(i);
       btn.addEventListener('click', () => {
-        scoreSelect.value = scoreSelect.value === String(i) ? '' : String(i);
+        const nextVal = scoreSelect.value === String(i) ? '' : String(i);
+        scoreSelect.value = nextVal;
         scoreSelect.dispatchEvent(new Event('change', { bubbles: true }));
         syncControls();
+        const tName = (titleEl?.textContent || '').trim();
+        recordModalSnapshot(
+          nextVal ? `Оценил «${tName}» на ${nextVal}/10` : '',
+          '#fbbf24'
+        );
       });
       scorePillsWrap.appendChild(btn);
     }
@@ -472,6 +682,7 @@ function initAnimeDetailsModal() {
     progBar.appendChild(progressFill);
     epBlock.appendChild(progBar);
 
+    epRowEl.addEventListener('click', () => setTimeout(() => recordModalSnapshot('', ''), 40));
     bottomTrackerRow.appendChild(epBlock);
   }
 
@@ -480,7 +691,6 @@ function initAnimeDetailsModal() {
   hero.appendChild(infoCol);
   box.appendChild(hero);
 
-  // Комментарии: заголовок + плашка/форма + список всех комментариев
   const commentsSection = document.createElement('div');
   commentsSection.className = 'tm-comments-section';
   if (commentsHeading) commentsSection.appendChild(commentsHeading);
@@ -510,10 +720,10 @@ function initAnimeDetailsModal() {
       el.textContent.includes('500')
     );
 
-    // Выстраиваем нижнюю панель композера в одну строку: счётчик слева, кнопка справа
-    const footerRow = submitBtn?.parentElement && submitBtn.parentElement !== commentForm
-      ? submitBtn.parentElement
-      : document.createElement('div');
+    const footerRow =
+      submitBtn?.parentElement && submitBtn.parentElement !== commentForm
+        ? submitBtn.parentElement
+        : document.createElement('div');
     footerRow.classList.add('tm-composer-footer');
     if (footerRow.parentElement !== commentForm) {
       if (charCounterEl) footerRow.appendChild(charCounterEl);
@@ -521,13 +731,9 @@ function initAnimeDetailsModal() {
       commentForm.appendChild(footerRow);
     }
 
-    if (charCounterEl) {
-      charCounterEl.textContent = `${textarea.value.length} / 500`;
-    }
+    if (charCounterEl) charCounterEl.textContent = `${textarea.value.length} / 500`;
     textarea.addEventListener('input', () => {
-      if (charCounterEl) {
-        charCounterEl.textContent = `${textarea.value.length} / 500`;
-      }
+      if (charCounterEl) charCounterEl.textContent = `${textarea.value.length} / 500`;
     });
   }
 
@@ -564,9 +770,7 @@ function initAnimeDetailsModal() {
       document.querySelector('[data-uid].active, [data-uid]:hover')?.dataset.uid ||
       '';
     const activeProvBtn = document.querySelector('[data-provider].active');
-    if (uid.startsWith('lib_')) {
-      sourceBadge.textContent = 'AniLiberty';
-    } else if (activeProvBtn?.dataset.provider === 'aniliberty') {
+    if (uid.startsWith('lib_') || activeProvBtn?.dataset.provider === 'aniliberty') {
       sourceBadge.textContent = 'AniLiberty';
     } else {
       sourceBadge.textContent = 'AniList';
@@ -614,9 +818,7 @@ function initAnimeDetailsModal() {
       const full = await fetchLibertyReleaseById(uid);
       desc = full?.synopsis || '';
     }
-    if (!desc) {
-      desc = await findSynopsisByTitle(origTitle, currentTitle);
-    }
+    if (!desc) desc = await findSynopsisByTitle(origTitle, currentTitle);
     if ((titleEl?.textContent || '').trim() === currentTitle) {
       synopsisEl.textContent = desc || 'Описание пока не добавлено.';
     }
@@ -633,40 +835,8 @@ function initAnimeDetailsModal() {
 }
 
 // =========================================================
-// 3. МОДАЛКА АВАТАРА И ПРОФИЛЯ (ПОСТАВИТЬ / УБРАТЬ АВУ)
+// 4. ПОЛНОЦЕННЫЙ ЛИЧНЫЙ КАБИНЕТ И ПРОФИЛЬ ДРУГА (ИЗ МАКЕТА)
 // =========================================================
-function getProfileKey() {
-  const header = document.querySelector('header');
-  const emailHint = header?.querySelector('[title*="@"]')?.getAttribute('title');
-  return emailHint || 'default_user';
-}
-
-function detectHeaderUserLabel() {
-  const header = document.querySelector('header');
-  if (!header) return '';
-  const skip = /^(AniTrack|AniList|AniLiberty|Оба API|\d+)$/i;
-  for (const el of header.querySelectorAll('span, div, p')) {
-    if (el.children.length > 0) continue;
-    if (el.closest('nav, button, a, label, #v2-header-avatar-pill, [data-provider]')) continue;
-    const txt = el.textContent.trim();
-    if (txt && !skip.test(txt)) {
-      el.hidden = true;
-      header.dataset.v2DetectedNick = txt;
-      return txt;
-    }
-  }
-  return header.dataset.v2DetectedNick || '';
-}
-
-function getEffectiveProfile() {
-  const detected = detectHeaderUserLabel();
-  const saved = loadSavedProfiles()[getProfileKey()] || {};
-  return {
-    nick: saved.nick || detected || 'Профиль',
-    avatar: saved.avatar !== undefined ? saved.avatar : '',
-  };
-}
-
 function renderAvatarNode(container, profile) {
   if (!container) return;
   const sig = `${profile.avatar || ''}|${profile.nick || ''}`;
@@ -681,64 +851,144 @@ function renderAvatarNode(container, profile) {
   }
 }
 
-function createAvatarModal() {
-  if (document.querySelector('#v2-avatar-dialog')) return;
+function ensureProfileView() {
+  let view = document.querySelector('#v2-profile-view');
+  if (view) return view;
 
-  const dlg = document.createElement('dialog');
-  dlg.id = 'v2-avatar-dialog';
-  dlg.className = 'v2-glass-dialog v2-small-dialog';
-  dlg.innerHTML = `
-    <div class="v2-dialog-pad">
-      <div class="v2-dialog-head">
-        <h3>Аватар и профиль</h3>
-        <button type="button" class="modal-close-x" data-v2close="v2-avatar-dialog">✕</button>
-      </div>
+  const mainEl = document.querySelector('main') || document.body;
+  view = document.createElement('section');
+  view.id = 'v2-profile-view';
+  view.className = 'v2-profile-shell';
+  view.hidden = true;
 
-      <div class="v2-ava-preview-area">
-        <div class="v2-ava-ring">
-          <div class="v2-ava-big" id="v2-ava-preview">А</div>
-        </div>
-        <div class="v2-ava-actions">
-          <label class="v2-accent-btn" style="cursor:pointer;">
-            Загрузить фото
-            <input type="file" id="v2-ava-file" accept="image/*" hidden />
-          </label>
-          <button type="button" class="v2-ghost-btn danger" id="v2-ava-remove">Убрать аватар</button>
+  view.innerHTML = `
+    <div class="v2-profile-cover-card">
+      <div class="v2-cover-banner" id="v2-prof-banner">
+        <div class="v2-cover-picker" title="Сменить обложку профиля">
+          ${COVER_PRESETS.map(
+            (c, idx) => `<button type="button" class="v2-cover-dot" data-v2cover="${idx}" style="background:${c.dot};"></button>`
+          ).join('')}
         </div>
       </div>
 
-      <div>
-        <div class="v2-group-label">Быстрый выбор аватара</div>
-        <div class="v2-preset-row" id="v2-ava-presets"></div>
+      <div class="v2-profile-identity-bar">
+        <div class="v2-profile-left-id">
+          <div class="v2-ava-ring">
+            <div class="v2-ava-inner" id="v2-prof-avatar-big">Т</div>
+            <label class="v2-ava-upload-btn" title="Загрузить свою аватарку">
+              ✎
+              <input type="file" id="v2-prof-ava-file" accept="image/*" hidden />
+            </label>
+          </div>
+
+          <div style="padding-bottom:4px;">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+              <h2 id="v2-prof-nick" style="font-size:24px; font-weight:800; margin:0;">Профиль</h2>
+              <span class="v2-online-badge" id="v2-prof-online-badge">● В сети</span>
+              <span class="v2-id-pill" id="v2-prof-id-tag">ID #1042</span>
+            </div>
+            <p id="v2-prof-bio" style="font-size:13.5px; color:#cbd2e1; margin:5px 0 0;">
+              Смотрю онгоинги и собираю коллекцию любимых тайтлов.
+            </p>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <button type="button" class="v2-ghost-btn" id="v2-toggle-edit-profile">Редактировать профиль</button>
+          <button type="button" class="v2-ghost-btn" id="v2-prof-open-privacy">Конфиденциальность</button>
+          <button type="button" class="v2-ghost-btn danger" id="v2-prof-logout">Выйти</button>
+        </div>
       </div>
 
-      <form id="v2-nick-form" class="v2-nick-form">
-        <div class="v2-group-label">Никнейм</div>
-        <div style="display:flex; gap:8px;">
-          <input type="text" id="v2-nick-input" class="v2-input" maxlength="24" placeholder="Введите никнейм" required />
-          <button type="submit" class="v2-accent-btn">Сохранить</button>
+      <div id="v2-profile-edit-drawer" class="v2-edit-drawer" hidden>
+        <div style="flex:1; min-width:190px;">
+          <label class="v2-edit-lbl">Никнейм</label>
+          <input type="text" class="v2-input" id="v2-nick-edit-input" maxlength="24" style="width:100%;" />
         </div>
-      </form>
+        <div style="flex:2; min-width:240px;">
+          <label class="v2-edit-lbl">Статус / О себе</label>
+          <input type="text" class="v2-input" id="v2-bio-edit-input" maxlength="90" style="width:100%;" />
+        </div>
+        <div style="display:flex; align-items:center; gap:6px;" id="v2-prof-preset-avatars"></div>
+        <button type="button" class="v2-ghost-btn danger" id="v2-prof-remove-ava" style="height:38px;">Убрать аву</button>
+        <button type="button" class="v2-accent-btn" id="v2-save-profile-edit" style="height:38px;">Сохранить</button>
+      </div>
+    </div>
+
+    <div class="v2-profile-columns">
+      <div style="display:flex; flex-direction:column; gap:20px;">
+        <div class="v2-panel-box">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+            <h3 style="font-size:17px; margin:0;">Списки просмотра</h3>
+            <span style="font-size:12.5px; color:#8b93a5;" id="v2-prof-privacy-hint">Профиль: Всем • Список: Всем</span>
+          </div>
+
+          <div class="v2-dist-bar" id="v2-stat-stacked-bar"></div>
+
+          <div class="v2-dist-legend">
+            <span class="v2-legend-item"><span class="v2-legend-dot" style="background:#3b82f6;"></span>Смотрю: <strong id="v2-stat-watching">0</strong></span>
+            <span class="v2-legend-item"><span class="v2-legend-dot" style="background:#10b981;"></span>Просмотрено: <strong id="v2-stat-completed">0</strong></span>
+            <span class="v2-legend-item"><span class="v2-legend-dot" style="background:#a855f7;"></span>В планах: <strong id="v2-stat-planned">0</strong></span>
+            <span class="v2-legend-item"><span class="v2-legend-dot" style="background:#ef4444;"></span>Брошено: <strong id="v2-stat-dropped">0</strong></span>
+          </div>
+
+          <div class="v2-inline-metrics">
+            <span><strong id="v2-stat-total">0</strong> тайтлов в списке</span>
+            <span><strong id="v2-stat-episodes">0</strong> серий просмотрено</span>
+            <span><strong id="v2-stat-avg-score">—</strong> средняя оценка</span>
+          </div>
+        </div>
+
+        <div class="v2-panel-box">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3 style="font-size:17px; margin:0;">Избранные тайтлы</h3>
+            <span style="font-size:12px; color:#8b93a5;">Топ по вашим оценкам</span>
+          </div>
+          <div class="v2-showcase-grid" id="v2-prof-showcase-grid"></div>
+        </div>
+
+        <div class="v2-panel-box">
+          <h3 style="font-size:17px; margin:0 0 12px;">Недавняя активность</h3>
+          <div id="v2-prof-activity-feed" style="display:flex; flex-direction:column; gap:8px; font-size:13px;"></div>
+        </div>
+      </div>
+
+      <div class="v2-panel-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:8px;">
+          <h3 style="font-size:17px; margin:0;">Друзья (<span id="v2-friends-count">0</span>)</h3>
+          <span style="font-size:11.5px; color:#8b93a5;">Нажмите на профиль</span>
+        </div>
+
+        <form id="v2-add-friend-form" style="display:flex; gap:6px; margin-bottom:14px;">
+          <input type="text" class="v2-input" id="v2-friend-search-input" placeholder="Никнейм друга..." required style="flex:1; min-width:0;" />
+          <button type="submit" class="v2-accent-btn">Добавить</button>
+        </form>
+
+        <div id="v2-friend-requests-wrap" style="margin-bottom:14px;">
+          <div style="font-size:11.5px; color:var(--accent); font-weight:700; margin-bottom:8px;">ВХОДЯЩИЕ ЗАЯВКИ</div>
+          <div id="v2-friend-requests-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+
+        <div id="v2-friends-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
     </div>
   `;
-  document.body.appendChild(dlg);
 
-  const presetsRow = dlg.querySelector('#v2-ava-presets');
-  PRESET_AVATARS.forEach((src) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'v2-preset-btn';
-    btn.innerHTML = `<img src="${src}" alt="" />`;
-    btn.addEventListener('click', () => {
-      saveProfileLocal(getProfileKey(), { avatar: src });
-      syncHeaderUserPill();
-      refreshAvatarModal();
-      showV2Toast('Аватар установлен');
+  mainEl.appendChild(view);
+
+  // Обложки профиля
+  view.querySelectorAll('[data-v2cover]').forEach((dot) => {
+    dot.addEventListener('click', () => {
+      const prof = getEffectiveProfile();
+      const banner = COVER_PRESETS[Number(dot.dataset.v2cover)]?.bg || COVER_PRESETS[0].bg;
+      saveProfileLocal(prof.key, { banner });
+      renderProfileDashboard();
+      showV2Toast('Обложка профиля обновлена');
     });
-    presetsRow.appendChild(btn);
   });
 
-  dlg.querySelector('#v2-ava-file').addEventListener('change', (e) => {
+  // Загрузка своей аватарки
+  view.querySelector('#v2-prof-ava-file').addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
@@ -754,10 +1004,11 @@ function createAvatarModal() {
         const sy = (img.height - minSide) / 2;
         ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 256, 256);
         const compressed = canvas.toDataURL('image/webp', 0.85);
-        saveProfileLocal(getProfileKey(), { avatar: compressed });
+        const prof = getEffectiveProfile();
+        saveProfileLocal(prof.key, { avatar: compressed });
         syncHeaderUserPill();
-        refreshAvatarModal();
-        showV2Toast('Аватар загружен');
+        renderProfileDashboard();
+        showV2Toast('Аватар обновлён');
       };
       img.src = reader.result;
     };
@@ -765,42 +1016,428 @@ function createAvatarModal() {
     e.target.value = '';
   });
 
-  dlg.querySelector('#v2-ava-remove').addEventListener('click', () => {
-    saveProfileLocal(getProfileKey(), { avatar: '' });
+  // Убрать аватар
+  view.querySelector('#v2-prof-remove-ava').addEventListener('click', () => {
+    const prof = getEffectiveProfile();
+    saveProfileLocal(prof.key, { avatar: '' });
     syncHeaderUserPill();
-    refreshAvatarModal();
+    renderProfileDashboard();
     showV2Toast('Аватар убран');
   });
 
-  dlg.querySelector('#v2-nick-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const val = dlg.querySelector('#v2-nick-input').value.trim();
-    if (!val) return;
-    saveProfileLocal(getProfileKey(), { nick: val });
+  // Выдвижная панель редактирования
+  view.querySelector('#v2-toggle-edit-profile').addEventListener('click', () => {
+    const dr = view.querySelector('#v2-profile-edit-drawer');
+    dr.hidden = !dr.hidden;
+  });
+
+  view.querySelector('#v2-save-profile-edit').addEventListener('click', () => {
+    const prof = getEffectiveProfile();
+    const newNick = view.querySelector('#v2-nick-edit-input').value.trim();
+    const newBio = view.querySelector('#v2-bio-edit-input').value.trim();
+    saveProfileLocal(prof.key, {
+      nick: newNick || prof.nick,
+      bio: newBio || prof.bio,
+    });
+    view.querySelector('#v2-profile-edit-drawer').hidden = true;
     syncHeaderUserPill();
-    refreshAvatarModal();
-    showV2Toast(`Никнейм обновлён: ${val}`);
+    renderProfileDashboard();
+    showV2Toast('Профиль сохранён');
+  });
+
+  // Кнопка Конфиденциальность
+  view.querySelector('#v2-prof-open-privacy').addEventListener('click', () => {
+    openSettingsModal('privacy');
+  });
+
+  // Выход из аккаунта
+  view.querySelector('#v2-prof-logout').addEventListener('click', () => {
+    closeProfilePage();
+    const logoutBtn = [...document.querySelectorAll('header button, header a')].find(
+      (b) => /выйти/i.test(b.textContent)
+    );
+    logoutBtn?.click();
+  });
+
+  // Добавление друга
+  view.querySelector('#v2-add-friend-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = view.querySelector('#v2-friend-search-input');
+    const nick = inp.value.trim();
+    if (!nick) return;
+    if (!DEMO_USERS[nick]) {
+      DEMO_USERS[nick] = {
+        nick,
+        id: String(Math.floor(1000 + Math.random() * 8999)),
+        online: true,
+        bio: 'Участник сообщества AniTrack.',
+        banner: COVER_PRESETS[1].bg,
+        avatar: PRESET_AVATARS[1],
+        privacy: { profile: 'all', list: 'all' },
+        commentsCount: 4,
+        items: [{ title: 'Провожающая в последний путь Фрирен', status: 'watching', score: 9 }],
+      };
+    }
+    const prof = getEffectiveProfile();
+    if (!prof.friends.includes(nick)) {
+      saveProfileLocal(prof.key, { friends: [nick, ...prof.friends] });
+    }
+    inp.value = '';
+    renderProfileDashboard();
+    showV2Toast(`${nick} добавлен в друзья`);
+  });
+
+  return view;
+}
+
+function renderProfileDashboard() {
+  const view = ensureProfileView();
+  const prof = getEffectiveProfile();
+  const snap = harvestLibraryFromDOM();
+
+  view.querySelector('#v2-prof-banner').style.background = prof.banner;
+  renderAvatarNode(view.querySelector('#v2-prof-avatar-big'), prof);
+  view.querySelector('#v2-prof-nick').textContent = prof.nick;
+  view.querySelector('#v2-prof-id-tag').textContent = `ID #${prof.id}`;
+  view.querySelector('#v2-prof-bio').textContent = prof.bio;
+  view.querySelector('#v2-nick-edit-input').value = prof.nick;
+  view.querySelector('#v2-bio-edit-input').value = prof.bio;
+
+  const onlineBadge = view.querySelector('#v2-prof-online-badge');
+  onlineBadge.textContent = prefs.privOnline ? '● В сети' : '○ Статус скрыт';
+  onlineBadge.classList.toggle('hidden-status', !prefs.privOnline);
+
+  const privMap = { all: 'Всем', friends: 'Только друзьям', private: 'Только мне' };
+  view.querySelector('#v2-prof-privacy-hint').textContent =
+    `Профиль: ${privMap[prefs.privProfile] || 'Всем'} • Список: ${privMap[prefs.privList] || 'Всем'}`;
+
+  // Пресеты аватарок в панели редактирования
+  const presetsWrap = view.querySelector('#v2-prof-preset-avatars');
+  presetsWrap.innerHTML = PRESET_AVATARS.map(
+    (src, idx) =>
+      `<button type="button" data-prof-preava="${idx}" class="v2-mini-preset-btn" title="Выбрать аватар"><img src="${src}" alt="" /></button>`
+  ).join('');
+  presetsWrap.querySelectorAll('[data-prof-preava]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const src = PRESET_AVATARS[Number(btn.dataset.profPreava)];
+      saveProfileLocal(prof.key, { avatar: src });
+      syncHeaderUserPill();
+      renderProfileDashboard();
+      showV2Toast('Аватар установлен');
+    });
+  });
+
+  // Подсчёт статистики из реального списка пользователя
+  let watching = 0,
+    completed = 0,
+    planned = 0,
+    dropped = 0,
+    totalEp = 0,
+    scoreSum = 0,
+    scoreCnt = 0;
+
+  const entries = Object.values(snap).filter((x) => x.status);
+  entries.forEach((item) => {
+    totalEp += item.episodes || 0;
+    if (item.score > 0) {
+      scoreSum += item.score;
+      scoreCnt++;
+    }
+    if (item.status === 'watching') watching++;
+    else if (item.status === 'completed') completed++;
+    else if (item.status === 'planned') planned++;
+    else if (item.status === 'dropped') dropped++;
+  });
+
+  const navBadgeCount = Number(document.querySelector('header nav span')?.textContent || 0);
+  const totalTracked = Math.max(watching + completed + planned + dropped, navBadgeCount);
+
+  view.querySelector('#v2-stat-watching').textContent = watching;
+  view.querySelector('#v2-stat-completed').textContent = completed;
+  view.querySelector('#v2-stat-planned').textContent = planned;
+  view.querySelector('#v2-stat-dropped').textContent = dropped;
+  view.querySelector('#v2-stat-total').textContent = totalTracked;
+  view.querySelector('#v2-stat-episodes').textContent = totalEp;
+  view.querySelector('#v2-stat-avg-score').textContent = scoreCnt ? (scoreSum / scoreCnt).toFixed(1) : '—';
+
+  const sum = Math.max(1, watching + completed + planned + dropped);
+  view.querySelector('#v2-stat-stacked-bar').innerHTML = `
+    <div class="v2-dist-seg" style="width:${(watching / sum) * 100}%; background:#3b82f6;" title="Смотрю"></div>
+    <div class="v2-dist-seg" style="width:${(completed / sum) * 100}%; background:#10b981;" title="Просмотрено"></div>
+    <div class="v2-dist-seg" style="width:${(planned / sum) * 100}%; background:#a855f7;" title="В планах"></div>
+    <div class="v2-dist-seg" style="width:${(dropped / sum) * 100}%; background:#ef4444;" title="Брошено"></div>
+  `;
+
+  // Витрина избранных тайтлов
+  const favEntries = [...entries]
+    .filter((x) => x.poster)
+    .sort((a, b) => (b.score || 0) - (a.score || 0))
+    .slice(0, 4);
+
+  const showcaseEl = view.querySelector('#v2-prof-showcase-grid');
+  showcaseEl.innerHTML = favEntries.length
+    ? favEntries
+        .map(
+          (item) => `
+          <div class="v2-showcase-item" data-prof-open-uid="${item.uid}" title="${item.title}">
+            <img src="${item.poster}" alt="${item.title}" />
+            ${item.score ? `<span class="v2-showcase-score">★ ${item.score}</span>` : ''}
+          </div>
+        `
+        )
+        .join('')
+    : `<p style="font-size:13px; color:#8b93a5; grid-column:span 4; margin:6px 0;">Добавляйте и оценивайте тайтлы в каталоге, чтобы они появились на витрине.</p>`;
+
+  showcaseEl.querySelectorAll('[data-prof-open-uid]').forEach((card) => {
+    card.addEventListener('click', () => {
+      const target = document.querySelector(`[data-uid="${card.dataset.profOpenUid}"]`);
+      if (target) target.click();
+    });
+  });
+
+  // Лента активности
+  view.querySelector('#v2-prof-activity-feed').innerHTML = prof.activity
+    .slice(0, 5)
+    .map(
+      (act) => `
+      <div class="v2-activity-row">
+        <span style="display:flex; align-items:center; gap:8px;">
+          <span style="width:7px; height:7px; border-radius:50%; background:${act.color}; flex-shrink:0;"></span>
+          <span>${act.text}</span>
+        </span>
+        <span style="font-size:11.5px; color:#8b93a5; white-space:nowrap;">${act.time}</span>
+      </div>
+    `
+    )
+    .join('');
+
+  // Заявки в друзья
+  const reqWrap = view.querySelector('#v2-friend-requests-wrap');
+  reqWrap.hidden = prof.requests.length === 0;
+  view.querySelector('#v2-friend-requests-list').innerHTML = prof.requests
+    .map((nick) => {
+      const u = DEMO_USERS[nick] || { nick, avatar: PRESET_AVATARS[3] };
+      return `
+        <div class="v2-friend-card">
+          <div class="v2-friend-clickable" data-v2-view-friend="${u.nick}">
+            <span class="v2-mini-ava"><img src="${u.avatar}" alt="" /></span>
+            <div>
+              <div style="font-size:13.5px; font-weight:600;">${u.nick}</div>
+              <div style="font-size:11.5px; color:#8b93a5;">Входящая заявка</div>
+            </div>
+          </div>
+          <div style="display:flex; gap:5px;">
+            <button type="button" class="v2-accent-btn" style="padding:5px 9px; font-size:12px;" data-v2-acc-req="${u.nick}">✓</button>
+            <button type="button" class="v2-ghost-btn" style="padding:5px 9px; font-size:12px;" data-v2-dec-req="${u.nick}">✕</button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  // Список друзей
+  view.querySelector('#v2-friends-count').textContent = prof.friends.length;
+  view.querySelector('#v2-friends-list').innerHTML = prof.friends.length
+    ? prof.friends
+        .map((nick) => {
+          const u = DEMO_USERS[nick] || { nick, online: true, avatar: PRESET_AVATARS[1], items: [] };
+          const watchedCnt = (u.items || []).filter((x) => x.status === 'completed').length;
+          return `
+            <div class="v2-friend-card">
+              <div class="v2-friend-clickable" data-v2-view-friend="${u.nick}">
+                <span class="v2-mini-ava"><img src="${u.avatar}" alt="" /></span>
+                <div>
+                  <div style="font-size:13.5px; font-weight:600; display:flex; align-items:center; gap:6px;">
+                    <span>${u.nick}</span>
+                    ${u.online ? '<span style="width:7px; height:7px; border-radius:50%; background:#10b981;"></span>' : ''}
+                  </div>
+                  <div style="font-size:11.5px; color:#8b93a5;">Просмотрено: ${watchedCnt} • Открыть профиль →</div>
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('')
+    : `<p style="font-size:13px; color:#8b93a5;">Список друзей пуст.</p>`;
+
+  view.querySelectorAll('[data-v2-acc-req]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nick = btn.dataset.v2AccReq;
+      const cur = getEffectiveProfile();
+      saveProfileLocal(cur.key, {
+        requests: cur.requests.filter((n) => n !== nick),
+        friends: cur.friends.includes(nick) ? cur.friends : [nick, ...cur.friends],
+      });
+      renderProfileDashboard();
+      showV2Toast(`${nick} добавлен в друзья`);
+    });
+  });
+
+  view.querySelectorAll('[data-v2-dec-req]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nick = btn.dataset.v2DecReq;
+      const cur = getEffectiveProfile();
+      saveProfileLocal(cur.key, { requests: cur.requests.filter((n) => n !== nick) });
+      renderProfileDashboard();
+    });
+  });
+
+  view.querySelectorAll('[data-v2-view-friend]').forEach((el) => {
+    el.addEventListener('click', () => openFriendModal(el.dataset.v2ViewFriend));
   });
 }
 
-function refreshAvatarModal() {
-  const dlg = document.querySelector('#v2-avatar-dialog');
-  if (!dlg) return;
-  const prof = getEffectiveProfile();
-  renderAvatarNode(dlg.querySelector('#v2-ava-preview'), prof);
-  dlg.querySelector('#v2-nick-input').value = prof.nick;
-  dlg.querySelector('#v2-ava-remove').disabled = !prof.avatar;
+function openProfilePage(openEditDrawer = false) {
+  const mainEl = document.querySelector('main');
+  if (!mainEl) return;
+  const view = ensureProfileView();
+  profilePageActive = true;
+
+  [...mainEl.children].forEach((child) => {
+    if (child !== view) {
+      if (!child.hidden) child.dataset.v2PrevVisible = '1';
+      child.hidden = true;
+    }
+  });
+  view.hidden = false;
+
+  document.querySelectorAll('header nav button').forEach((b) => b.classList.remove('active'));
+  document.querySelector('#v2-header-avatar-pill')?.classList.add('active');
+
+  renderProfileDashboard();
+  if (openEditDrawer) {
+    view.querySelector('#v2-profile-edit-drawer').hidden = false;
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function openAvatarModal() {
-  createAvatarModal();
-  refreshAvatarModal();
-  const dlg = document.querySelector('#v2-avatar-dialog');
+function closeProfilePage() {
+  if (!profilePageActive) return;
+  profilePageActive = false;
+  const mainEl = document.querySelector('main');
+  const view = document.querySelector('#v2-profile-view');
+  if (view) view.hidden = true;
+  document.querySelector('#v2-header-avatar-pill')?.classList.remove('active');
+
+  if (mainEl) {
+    [...mainEl.children].forEach((child) => {
+      if (child !== view && child.dataset.v2PrevVisible === '1') {
+        child.hidden = false;
+        delete child.dataset.v2PrevVisible;
+      }
+    });
+  }
+}
+
+// =========================================================
+// 5. МОДАЛКА ПРОФИЛЯ ДРУГА
+// =========================================================
+function openFriendModal(nick) {
+  let dlg = document.querySelector('#v2-friend-dialog');
+  if (!dlg) {
+    dlg = document.createElement('dialog');
+    dlg.id = 'v2-friend-dialog';
+    dlg.className = 'v2-glass-dialog v2-friend-dialog';
+    dlg.innerHTML = `
+      <div>
+        <div id="v2-fd-banner" style="height:125px; position:relative;">
+          <button type="button" class="modal-close-x" data-v2close="v2-friend-dialog" style="position:absolute; top:14px; right:14px; background:rgba(0,0,0,0.6);">✕</button>
+        </div>
+        <div style="padding:0 24px 24px;">
+          <div style="display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:14px; margin-top:-42px; position:relative;">
+            <div style="display:flex; align-items:flex-end; gap:14px;">
+              <div class="v2-ava-ring" style="width:84px; height:84px; border-radius:22px;">
+                <div class="v2-ava-inner" id="v2-fd-avatar" style="border-radius:19px;">G</div>
+              </div>
+              <div style="padding-bottom:2px;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <h2 id="v2-fd-nick" style="font-size:20px; margin:0;">User</h2>
+                  <span class="v2-online-badge" id="v2-fd-online">● В сети</span>
+                </div>
+                <p id="v2-fd-bio" style="font-size:13px; color:#8b93a5; margin:3px 0 0;"></p>
+              </div>
+            </div>
+            <button type="button" class="v2-accent-btn" id="v2-fd-action-btn">В друзьях</button>
+          </div>
+          <div id="v2-fd-body" style="margin-top:18px; display:flex; flex-direction:column; gap:14px;"></div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(dlg);
+  }
+
+  const u = DEMO_USERS[nick] || {
+    nick,
+    online: true,
+    bio: 'Участник сообщества AniTrack.',
+    banner: COVER_PRESETS[1].bg,
+    avatar: PRESET_AVATARS[1],
+    privacy: { profile: 'all', list: 'all' },
+    commentsCount: 5,
+    items: [],
+  };
+
+  const prof = getEffectiveProfile();
+  const isFriend = prof.friends.includes(u.nick);
+
+  dlg.querySelector('#v2-fd-banner').style.background = u.banner;
+  dlg.querySelector('#v2-fd-avatar').innerHTML = `<img src="${u.avatar}" alt="" />`;
+  dlg.querySelector('#v2-fd-nick').textContent = u.nick;
+  dlg.querySelector('#v2-fd-bio').textContent = u.bio;
+
+  const onEl = dlg.querySelector('#v2-fd-online');
+  onEl.textContent = u.online ? '● В сети' : '○ Не в сети';
+  onEl.classList.toggle('hidden-status', !u.online);
+
+  const actBtn = dlg.querySelector('#v2-fd-action-btn');
+  actBtn.textContent = isFriend ? 'Удалить из друзей' : '+ Добавить в друзья';
+  actBtn.className = isFriend ? 'v2-ghost-btn' : 'v2-accent-btn';
+  actBtn.onclick = () => {
+    const cur = getEffectiveProfile();
+    const nextFriends = isFriend
+      ? cur.friends.filter((f) => f !== u.nick)
+      : [u.nick, ...cur.friends];
+    saveProfileLocal(cur.key, { friends: nextFriends });
+    renderProfileDashboard();
+    openFriendModal(u.nick);
+    showV2Toast(isFriend ? `${u.nick} удалён из друзей` : `${u.nick} добавлен в друзья`);
+  };
+
+  const body = dlg.querySelector('#v2-fd-body');
+  const canSeeList = u.privacy.list === 'all' || (u.privacy.list === 'friends' && isFriend);
+  if (!canSeeList) {
+    body.innerHTML = `
+      <div style="padding:18px; border-radius:16px; background:rgba(255,255,255,0.03); border:1px dashed rgba(255,255,255,0.18); text-align:center; color:#8b93a5; font-size:13.5px;">
+        🔒 Пользователь ограничил доступ к своему списку просмотра в настройках конфиденциальности.
+      </div>
+    `;
+  } else {
+    const stNames = { watching: 'Смотрю', completed: 'Просмотрено', planned: 'В планах', dropped: 'Брошено' };
+    body.innerHTML = `
+      <div style="font-size:13px; font-weight:700;">Список тайтлов (${u.items.length})</div>
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        ${u.items
+          .map(
+            (it) => `
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; border-radius:12px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.09); font-size:13px;">
+            <span>${it.title}</span>
+            <span style="display:flex; align-items:center; gap:8px;">
+              <span class="v2-id-pill">${stNames[it.status] || ''}</span>
+              ${it.score ? `<strong style="color:#fbbf24;">★ ${it.score}</strong>` : ''}
+            </span>
+          </div>
+        `
+          )
+          .join('')}
+      </div>
+    `;
+  }
+
   if (!dlg.open) dlg.showModal();
 }
 
 // =========================================================
-// 4. МОДАЛКА НАСТРОЕК (APPLE GROUPED GLASS)
+// 6. МОДАЛКА НАСТРОЕК И КОНФИДЕНЦИАЛЬНОСТИ
 // =========================================================
 function createSettingsModal() {
   if (document.querySelector('#v2-settings-dialog')) return;
@@ -811,7 +1448,7 @@ function createSettingsModal() {
   dlg.innerHTML = `
     <div class="v2-dialog-pad">
       <div class="v2-dialog-head">
-        <h3>Настройки</h3>
+        <h3>Настройки и конфиденциальность</h3>
         <button type="button" class="modal-close-x" data-v2close="v2-settings-dialog">✕</button>
       </div>
 
@@ -837,18 +1474,49 @@ function createSettingsModal() {
         </div>
       </div>
 
-      <div class="v2-group-label">Профиль и аватар</div>
+      <div class="v2-group-label" id="v2-settings-privacy-anchor">Конфиденциальность профиля</div>
       <div class="v2-apple-group">
         <div class="v2-apple-row">
           <div>
-            <div class="v2-row-title">Аватар и никнейм</div>
-            <div class="v2-row-sub">Загрузить своё фото, убрать аву или сменить ник</div>
+            <div class="v2-row-title">Кто видит мой профиль и статистику</div>
           </div>
-          <button type="button" class="v2-ghost-btn" id="v2-open-ava-from-settings">Изменить</button>
+          <div class="v2-seg-pill">
+            <button type="button" class="v2-seg-opt" data-v2privprof="all">Все</button>
+            <button type="button" class="v2-seg-opt" data-v2privprof="friends">Друзья</button>
+            <button type="button" class="v2-seg-opt" data-v2privprof="private">Только я</button>
+          </div>
+        </div>
+
+        <div class="v2-apple-row">
+          <div>
+            <div class="v2-row-title">Доступ к моему списку аниме</div>
+          </div>
+          <div class="v2-seg-pill">
+            <button type="button" class="v2-seg-opt" data-v2privlist="all">Все</button>
+            <button type="button" class="v2-seg-opt" data-v2privlist="friends">Друзья</button>
+            <button type="button" class="v2-seg-opt" data-v2privlist="private">Скрыт</button>
+          </div>
+        </div>
+
+        <div class="v2-apple-row">
+          <div>
+            <div class="v2-row-title">Показывать статус «В сети»</div>
+          </div>
+          <button type="button" class="v2-ios-switch" id="v2-sw-priv-online"></button>
+        </div>
+
+        <div class="v2-apple-row">
+          <div>
+            <div class="v2-row-title">Заявки в друзья</div>
+          </div>
+          <div class="v2-seg-pill">
+            <button type="button" class="v2-seg-opt" data-v2privreq="all">От всех</button>
+            <button type="button" class="v2-seg-opt" data-v2privreq="none">Запретить</button>
+          </div>
         </div>
       </div>
 
-      <div class="v2-group-label">Оформление и кэш</div>
+      <div class="v2-group-label">Оформление и профиль</div>
       <div class="v2-apple-group">
         <div class="v2-apple-row">
           <div>
@@ -871,6 +1539,14 @@ function createSettingsModal() {
 
         <div class="v2-apple-row">
           <div>
+            <div class="v2-row-title">Личный кабинет и аватар</div>
+            <div class="v2-row-sub">Открыть профиль, обложку, витрину и друзей</div>
+          </div>
+          <button type="button" class="v2-ghost-btn" id="v2-open-prof-from-settings">Открыть профиль</button>
+        </div>
+
+        <div class="v2-apple-row">
+          <div>
             <div class="v2-row-title">Кэш запросов API</div>
             <div class="v2-row-sub">Сбросить временный кэш sessionStorage</div>
           </div>
@@ -883,14 +1559,25 @@ function createSettingsModal() {
 
   const swMerged = dlg.querySelector('#v2-sw-merged');
   const swCompact = dlg.querySelector('#v2-sw-compact');
+  const swOnline = dlg.querySelector('#v2-sw-priv-online');
 
   function syncSettingsUI() {
     swMerged.classList.toggle('on', Boolean(prefs.mergedApi));
     swCompact.classList.toggle('on', Boolean(prefs.compactGrid));
+    swOnline.classList.toggle('on', Boolean(prefs.privOnline));
 
     const activeProv = document.querySelector('[data-provider].active')?.dataset.provider || 'anilist';
     dlg.querySelectorAll('[data-v2prov]').forEach((b) => {
       b.classList.toggle('active', !prefs.mergedApi && b.dataset.v2prov === activeProv);
+    });
+    dlg.querySelectorAll('[data-v2privprof]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.v2privprof === prefs.privProfile);
+    });
+    dlg.querySelectorAll('[data-v2privlist]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.v2privlist === prefs.privList);
+    });
+    dlg.querySelectorAll('[data-v2privreq]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.v2privreq === prefs.privRequests);
     });
     dlg.querySelectorAll('.v2-swatch').forEach((s) => {
       s.classList.toggle('active', s.dataset.color === prefs.accent);
@@ -910,6 +1597,39 @@ function createSettingsModal() {
     savePrefs(prefs);
     applyVisualPrefs();
     syncSettingsUI();
+  });
+
+  swOnline.addEventListener('click', () => {
+    prefs.privOnline = !prefs.privOnline;
+    savePrefs(prefs);
+    syncSettingsUI();
+    if (profilePageActive) renderProfileDashboard();
+  });
+
+  dlg.querySelectorAll('[data-v2privprof]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      prefs.privProfile = btn.dataset.v2privprof;
+      savePrefs(prefs);
+      syncSettingsUI();
+      if (profilePageActive) renderProfileDashboard();
+    });
+  });
+
+  dlg.querySelectorAll('[data-v2privlist]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      prefs.privList = btn.dataset.v2privlist;
+      savePrefs(prefs);
+      syncSettingsUI();
+      if (profilePageActive) renderProfileDashboard();
+    });
+  });
+
+  dlg.querySelectorAll('[data-v2privreq]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      prefs.privRequests = btn.dataset.v2privreq;
+      savePrefs(prefs);
+      syncSettingsUI();
+    });
   });
 
   dlg.querySelectorAll('[data-v2prov]').forEach((btn) => {
@@ -932,15 +1652,17 @@ function createSettingsModal() {
     });
   });
 
-  dlg.querySelector('#v2-open-ava-from-settings').addEventListener('click', () => {
+  dlg.querySelector('#v2-open-prof-from-settings').addEventListener('click', () => {
     dlg.close();
-    openAvatarModal();
+    if (isUserLoggedIn()) {
+      openProfilePage(true);
+    } else {
+      showV2Toast('Сначала войдите в аккаунт');
+    }
   });
 
   dlg.querySelector('#v2-clear-cache').addEventListener('click', () => {
-    Object.keys(sessionStorage).forEach((k) => {
-      if (k.startsWith('anitrack_')) sessionStorage.removeItem(k);
-    });
+    clearApiCache();
     showV2Toast('Кэш очищен');
   });
 
@@ -948,15 +1670,18 @@ function createSettingsModal() {
   syncSettingsUI();
 }
 
-function openSettingsModal() {
+function openSettingsModal(section = '') {
   createSettingsModal();
   const dlg = document.querySelector('#v2-settings-dialog');
   dlg._sync?.();
   if (!dlg.open) dlg.showModal();
+  if (section === 'privacy') {
+    dlg.querySelector('#v2-settings-privacy-anchor')?.scrollIntoView({ behavior: 'smooth' });
+  }
 }
 
 // =========================================================
-// 5. ШАПКА APPLE GLASS + НАСТРОЙКИ + АВАТАР В ШАПКЕ
+// 7. ШАПКА APPLE GLASS + ОБЪЕДИНЁННЫЙ API + ЧИП ПРОФИЛЯ
 // =========================================================
 function triggerCatalogReload() {
   clearApiCache();
@@ -966,16 +1691,12 @@ function triggerCatalogReload() {
   const activeBase = baseBtns.find((b) => b.classList.contains('active')) || baseBtns[0];
   const otherBase = baseBtns.find((b) => b !== activeBase) || activeBase;
 
-  // Переключаем базовый провайдер туда-обратно, чтобы main.js гарантированно перерисовал все секции
-  if (otherBase !== activeBase) {
-    otherBase.click();
-  }
+  if (otherBase !== activeBase) otherBase.click();
   activeBase.click();
 
   if (prefs.mergedApi) {
     baseBtns.forEach((b) => b.classList.remove('active'));
-    const mergedBtn = document.querySelector('[data-provider="merged"]');
-    mergedBtn?.classList.add('active');
+    document.querySelector('[data-provider="merged"]')?.classList.add('active');
   }
 }
 
@@ -1027,7 +1748,6 @@ function syncMergedModeInHeader(shouldReload = false) {
     }
   }
 
-  // Обновляем бейдж источника рядом с логотипом
   const logoBadge = document.querySelector('header .badge, header [class*="badge"], header [class*="source"]');
   if (logoBadge && !logoBadge.closest('[data-provider]') && logoBadge.textContent.match(/AniList|AniLiberty|Оба API/)) {
     logoBadge.textContent = prefs.mergedApi
@@ -1037,9 +1757,7 @@ function syncMergedModeInHeader(shouldReload = false) {
       : 'AniList';
   }
 
-  if (shouldReload) {
-    triggerCatalogReload();
-  }
+  if (shouldReload) triggerCatalogReload();
 }
 
 function syncHeaderUserPill() {
@@ -1060,9 +1778,9 @@ function syncHeaderUserPill() {
     pill.type = 'button';
     pill.id = 'v2-header-avatar-pill';
     pill.className = 'v2-user-pill';
-    pill.title = 'Настроить аватар и никнейм';
-    pill.innerHTML = `<span class="v2-mini-ava">А</span><span class="v2-mini-nick">Профиль</span>`;
-    pill.addEventListener('click', openAvatarModal);
+    pill.title = 'Открыть личный кабинет';
+    pill.innerHTML = `<span class="v2-mini-ava">П</span><span class="v2-mini-nick">Профиль</span>`;
+    pill.addEventListener('click', () => openProfilePage(false));
 
     if (logoutBtn) {
       logoutBtn.insertAdjacentElement('beforebegin', pill);
@@ -1073,9 +1791,9 @@ function syncHeaderUserPill() {
     }
   }
 
-  if (pill.hidden !== !logged) {
-    pill.hidden = !logged;
-  }
+  if (pill.hidden !== !logged) pill.hidden = !logged;
+  if (!logged && profilePageActive) closeProfilePage();
+
   if (logged) {
     const prof = getEffectiveProfile();
     renderAvatarNode(pill.querySelector('.v2-mini-ava'), prof);
@@ -1111,47 +1829,23 @@ function enhanceHeader() {
     }
   }
   settingsBtn.innerHTML = APPLE_GEAR_SVG;
-  settingsBtn.addEventListener('click', openSettingsModal);
+  settingsBtn.addEventListener('click', () => openSettingsModal());
+
+  // При клике на любую вкладку навигации или логотип закрываем страницу профиля
+  header.addEventListener('click', (e) => {
+    if (e.target.closest('#v2-header-avatar-pill, .v2-gear-btn')) return;
+    if (e.target.closest('nav button, a, [data-page], [data-view], [data-tab]')) {
+      closeProfilePage();
+    }
+  });
 
   syncMergedModeInHeader(true);
   syncHeaderUserPill();
 }
 
-document.addEventListener('click', (e) => {
-  const closeTarget = e.target.closest('[data-v2close]');
-  if (closeTarget) {
-    document.getElementById(closeTarget.dataset.v2close)?.close();
-  }
-});
-
-function bootstrapUI() {
-  applyVisualPrefs();
-  enhanceHeader();
-  enhanceCatalogSelects();
-  initAnimeDetailsModal();
-  colorizeCardStatusBadges();
-
-  setInterval(() => {
-    syncHeaderUserPill();
-    colorizeCardStatusBadges();
-    enhanceCatalogSelects();
-    document.querySelector('.tm-dialog-root')?._syncControls?.();
-  }, 500);
-}
-
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', bootstrapUI);
-} else {
-  bootstrapUI();
-}
-// === V2 CARD GRID BUILDER ===
-const STATUS_BADGE_MAP = {
-  'Смотрю': 'watching',
-  'В планах': 'planned',
-  'Просмотрено': 'completed',
-  'Брошено': 'dropped',
-};
-
+// =========================================================
+// 8. ПЯТИКОЛОНОЧНАЯ СЕТКА КАРТОЧЕК (БЕЗ ВРЕМЕННО ДЕМО)
+// =========================================================
 function upgradeCardToV2(card) {
   if (!card || card.dataset.v2CardBuilt === '1') return;
   const img = card.querySelector('img');
@@ -1163,15 +1857,12 @@ function upgradeCardToV2(card) {
   const uid = card.dataset.uid || '';
   const rawText = card.textContent || '';
 
-  // Источник
   const isLiberty = uid.startsWith('lib_') || /\bAniLiberty\b/i.test(rawText);
   const sourceLabel = isLiberty ? 'AniLiberty' : 'AniList';
 
-  // Заголовок
   const titleNode = card.querySelector('h3, h4, .card-title, [class*="title"]');
   const title = (titleNode?.textContent || img.alt || 'Без названия').trim();
 
-  // Статус в списке
   let statusLabel = '';
   let statusKey = '';
   for (const el of card.querySelectorAll('span, div, p')) {
@@ -1183,7 +1874,6 @@ function upgradeCardToV2(card) {
     }
   }
 
-  // Оценка API и оценка сайта
   let apiScore = '';
   let siteScore = '';
   for (const el of card.querySelectorAll('span, div, p')) {
@@ -1195,22 +1885,17 @@ function upgradeCardToV2(card) {
       continue;
     }
     const scoreMatch = t.match(/^★\s*(\d+(?:\.\d+)?)$/);
-    if (scoreMatch && !apiScore) {
-      apiScore = `★ ${scoreMatch[1]}`;
-    }
+    if (scoreMatch && !apiScore) apiScore = `★ ${scoreMatch[1]}`;
   }
   if (!apiScore) {
     const fallbackMatch = rawText.match(/★\s*(\d+(?:\.\d+)?)/);
     apiScore = fallbackMatch ? `★ ${fallbackMatch[1]}` : '★ —';
   }
 
-  // Год, количество серий и статус выхода
   const yearMatch = rawText.match(/\b(19\d{2}|20\d{2})\b/);
   const yearStr = yearMatch ? yearMatch[1] : '';
-
   const epMatch = rawText.match(/(\d+|\?)\s*эп\./);
   const epStr = epMatch ? `${epMatch[1]} эп.` : '';
-
   const metaLeft = [yearStr, epStr].filter(Boolean).join(' • ') || 'Аниме';
 
   let airingStr = '';
@@ -1222,11 +1907,8 @@ function upgradeCardToV2(card) {
       break;
     }
   }
-  if (!airingStr) {
-    airingStr = epStr || '? эп.';
-  }
+  if (!airingStr) airingStr = epStr || '? эп.';
 
-  // Жанры
   const skipTokens = new Set([
     title,
     sourceLabel,
@@ -1247,7 +1929,8 @@ function upgradeCardToV2(card) {
       t.length >= 2 &&
       t.length <= 24 &&
       !skipTokens.has(t) &&
-      !/^★/.test(t) && !/демо/i.test(t) &&
+      !/^★/.test(t) &&
+      !/демо/i.test(t) &&
       !/^Сайт:/i.test(t) &&
       !/эп\./i.test(t) &&
       !/^\d{4}$/.test(t) &&
@@ -1258,7 +1941,6 @@ function upgradeCardToV2(card) {
     if (genres.length >= 3) break;
   }
 
-  // Пересобираем внутреннюю разметку карточки под эталонный вид
   const posterWrap = document.createElement('div');
   posterWrap.className = 'v2-card-poster';
 
@@ -1329,12 +2011,43 @@ function upgradeCardToV2(card) {
 
 function upgradeAllCards() {
   document.querySelectorAll('.anime-grid, .cards-grid, [id$="-grid"]').forEach((grid) => {
+    if (grid.id === 'v2-prof-showcase-grid') return;
     grid.classList.add('v2-anime-grid');
     if (prefs.compactGrid) grid.classList.add('v2-compact-grid');
   });
 
-  document.querySelectorAll('.anime-card, .card[data-uid], [data-uid].anime-card, [id$="-grid"] > article, [id$="-grid"] > div[data-uid]').forEach(upgradeCardToV2);
+  document
+    .querySelectorAll('.anime-card, .card[data-uid], [data-uid].anime-card, [id$="-grid"] > article, [id$="-grid"] > div[data-uid]')
+    .forEach(upgradeCardToV2);
 }
 
-upgradeAllCards();
-setInterval(upgradeAllCards, 250);
+document.addEventListener('click', (e) => {
+  const closeTarget = e.target.closest('[data-v2close]');
+  if (closeTarget) {
+    document.getElementById(closeTarget.dataset.v2close)?.close();
+  }
+});
+
+function bootstrapUI() {
+  applyVisualPrefs();
+  enhanceHeader();
+  enhanceCatalogSelects();
+  initAnimeDetailsModal();
+  upgradeAllCards();
+  harvestLibraryFromDOM();
+
+  setInterval(() => {
+    syncHeaderUserPill();
+    enhanceCatalogSelects();
+    upgradeAllCards();
+    harvestLibraryFromDOM();
+    document.querySelector('.tm-dialog-root')?._syncControls?.();
+    if (profilePageActive) renderProfileDashboard();
+  }, 500);
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootstrapUI);
+} else {
+  bootstrapUI();
+}
