@@ -2541,3 +2541,17 @@ dialog.v2-glass-dialog.v2-auth-dialog {
     display: none;
   }
 }
+/* === V2 COMMENT AVATAR IMG === */
+.v2-comment-ava-bound {
+  overflow: hidden !important;
+  padding: 0 !important;
+  flex-shrink: 0 !important;
+}
+
+.v2-comment-ava-bound img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  border-radius: 50% !important;
+  display: block !important;
+}

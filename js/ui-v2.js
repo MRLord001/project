@@ -1552,3 +1552,83 @@ function initAuthModalV2() {
 }
 
 initAuthModalV2();
+// === V2 COMMENTS AVATAR SYNC ===
+function syncCommentAvatars() {
+  const modal = document.querySelector('.tm-dialog-root');
+  if (!modal) return;
+
+  const prof = getEffectiveProfile();
+  const rawDetected = (document.querySelector('header')?.dataset.v2DetectedNick || '').trim();
+  const detectedBase = rawDetected.includes('@') ? rawDetected.split('@')[0] : rawDetected;
+  const savedNick = (prof.nick || '').trim();
+
+  const myAliases = new Set(
+    [rawDetected, detectedBase, savedNick]
+      .map((s) => s.toLowerCase())
+      .filter((s) => s && s !== 'профиль')
+  );
+
+  // 1. Обновляем подпись «Вы пишете как ...» в форме отправки комментария
+  if (savedNick && savedNick !== 'Профиль') {
+    modal.querySelectorAll('.tm-comment-composer span, .tm-comment-composer p, .tm-comment-composer small, .tm-comment-composer div').forEach((el) => {
+      if (el.children.length > 0) return;
+      const txt = el.textContent.trim();
+      if (/^Вы пишете как\s+/i.test(txt)) {
+        const nextTxt = `Вы пишете как ${savedNick}`;
+        if (txt !== nextTxt) el.textContent = nextTxt;
+      }
+    });
+  }
+
+  // 2. Обновляем аватарки и никнеймы в списке комментариев
+  const feed = modal.querySelector('.tm-comments-feed');
+  if (!feed) return;
+
+  const items = [...feed.children].filter((el) => el.nodeType === 1);
+  items.forEach((item) => {
+    const avaEl = [...item.querySelectorAll('span, div')].find((el) => {
+      if (el.children.length > 0 && !el.querySelector('img')) return false;
+      const txt = el.textContent.trim();
+      if (!/^[A-Za-zА-Яа-яЁё0-9]$/.test(txt) && !el.classList.contains('v2-comment-ava-bound')) return false;
+      const rect = el.getBoundingClientRect();
+      return rect.width >= 20 && rect.width <= 48 && Math.abs(rect.width - rect.height) <= 4;
+    });
+
+    // Ищем все текстовые узлы внутри карточки комментария, совпадающие со старым/текущим ником автора
+    const nameNodes = [...item.querySelectorAll('strong, b, span, div, p')].filter((el) => {
+      if (el === avaEl || el.contains(avaEl) || el.children.length > 0) return false;
+      const orig = (el.dataset.v2OrigAuthor || el.textContent).trim();
+      const origBase = orig.includes('@') ? orig.split('@')[0] : orig;
+      return myAliases.has(orig.toLowerCase()) || myAliases.has(origBase.toLowerCase());
+    });
+
+    if (!nameNodes.length) return;
+
+    nameNodes.forEach((node) => {
+      if (!node.dataset.v2OrigAuthor) {
+        node.dataset.v2OrigAuthor = node.textContent.trim();
+      }
+      if (savedNick && savedNick !== 'Профиль' && node.textContent.trim() !== savedNick) {
+        node.textContent = savedNick;
+      }
+    });
+
+    if (avaEl) {
+      avaEl.classList.add('v2-comment-ava-bound');
+      if (prof.avatar) {
+        if (avaEl.dataset.v2AvaSrc !== prof.avatar) {
+          avaEl.dataset.v2AvaSrc = prof.avatar;
+          avaEl.innerHTML = `<img src="${prof.avatar}" alt="" />`;
+        }
+      } else {
+        delete avaEl.dataset.v2AvaSrc;
+        const firstChar = (savedNick || detectedBase || 'A')[0].toUpperCase();
+        if (avaEl.textContent.trim() !== firstChar) {
+          avaEl.textContent = firstChar;
+        }
+      }
+    }
+  });
+}
+
+setInterval(syncCommentAvatars, 200);
