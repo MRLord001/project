@@ -1386,11 +1386,13 @@ function initAuthModalV2() {
       b.type !== 'submit' &&
       /^(Вход|Регистрация)$/i.test(b.textContent.trim())
   );
+
   const form = dialog.querySelector('form');
-  const emailInput = dialog.querySelector('input[type="email"]');
+  const emailInput = dialog.querySelector('input[type="email"], input[name*="email" i], input[id*="email" i]');
   const passInput = dialog.querySelector('input[type="password"]');
   const textInputs = [...dialog.querySelectorAll('input[type="text"]')];
   const nickInput = textInputs.find((i) => i !== emailInput && i !== passInput) || null;
+
   const submitBtn =
     form?.querySelector('button[type="submit"]') ||
     [...dialog.querySelectorAll('button')].find(
@@ -1400,6 +1402,7 @@ function initAuthModalV2() {
         !tabBtns.includes(b) &&
         /(Войти|Создать|Зарегистрироваться)/i.test(b.textContent)
     );
+
   const errorBox = [...dialog.querySelectorAll('p, div, span')].find(
     (el) =>
       !el.children.length &&
@@ -1459,49 +1462,55 @@ function initAuthModalV2() {
   const targetForm = form || document.createElement('div');
   targetForm.className = 'v2-auth-form';
 
-  function wrapFieldWithIcon(input, svgPath, placeholderText) {
+  function buildIconRow(input, svgPath, placeholderText) {
     if (!input) return null;
-    const oldWrap = input.closest('label, .field, .form-group, div');
+    // Запоминаем оригинального родителя до переноса, чтобы следить за его видимостью (если это не сама форма)
+    const origParent = input.parentElement;
+
     const row = document.createElement('div');
     row.className = 'v2-auth-field';
-    if (oldWrap && oldWrap !== targetForm && oldWrap !== dialog && oldWrap.hidden) {
-      row.hidden = true;
-    }
 
     const box = document.createElement('div');
     box.className = 'v2-auth-input-wrap';
     box.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${svgPath}</svg>`;
 
+    input.hidden = false;
+    input.style.display = '';
     if (!input.placeholder) input.placeholder = placeholderText;
     box.appendChild(input);
     row.appendChild(box);
 
-    if (oldWrap && oldWrap !== targetForm && oldWrap !== dialog) {
+    if (origParent && origParent !== targetForm && origParent !== dialog && origParent.tagName !== 'LABEL') {
+      row.hidden = origParent.hidden || origParent.style.display === 'none';
       new MutationObserver(() => {
-        row.hidden = oldWrap.hidden || oldWrap.style.display === 'none';
-      }).observe(oldWrap, { attributes: true, attributeFilter: ['hidden', 'style'] });
+        row.hidden = origParent.hidden || origParent.style.display === 'none';
+      }).observe(origParent, { attributes: true, attributeFilter: ['hidden', 'style'] });
     }
     return row;
   }
 
-  const nickRow = wrapFieldWithIcon(
+  const nickRow = buildIconRow(
     nickInput,
     '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.8-3.6 5-5 8-5s6.2 1.4 8 5"/>',
     'Никнейм'
   );
-  const emailRow = wrapFieldWithIcon(
+  const emailRow = buildIconRow(
     emailInput,
     '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="m22 7-10 6L2 7"/>',
     'Email'
   );
-  const passRow = wrapFieldWithIcon(
+  const passRow = buildIconRow(
     passInput,
     '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
     'Пароль'
   );
 
+  // Очищаем старые пустые обёртки внутри формы, оставляя только нужные элементы
   [...targetForm.children].forEach((ch) => {
-    if (ch !== submitBtn && ch !== errorBox) ch.hidden = true;
+    if (ch !== submitBtn && ch !== errorBox) {
+      ch.hidden = true;
+      ch.style.display = 'none';
+    }
   });
 
   if (nickRow) targetForm.appendChild(nickRow);
@@ -1520,7 +1529,10 @@ function initAuthModalV2() {
   shell.appendChild(right);
 
   [...dialog.children].forEach((ch) => {
-    if (ch !== shell) ch.hidden = true;
+    if (ch !== shell) {
+      ch.hidden = true;
+      ch.style.display = 'none';
+    }
   });
   dialog.appendChild(shell);
 
@@ -1530,7 +1542,7 @@ function initAuthModalV2() {
     if (nickRow) nickRow.hidden = !isReg;
   }
 
-  tabBtns.forEach((btn) => btn.addEventListener('click', () => setTimeout(syncAuthTabs, 10)));
+  tabBtns.forEach((btn) => btn.addEventListener('click', () => setTimeout(syncAuthTabs, 15)));
   new MutationObserver(syncAuthTabs).observe(dialog, {
     attributes: true,
     subtree: true,
