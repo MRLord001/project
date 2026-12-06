@@ -298,22 +298,27 @@ function initAnimeDetailsModal() {
     h.textContent.includes('Комментарии')
   );
 
-  // Находим родительский блок комментариев и забираем оттуда контейнер со списком всех сообщений
-  const origCommentsWrapper = commentsHeading?.closest('section, div') || commentForm?.parentElement || null;
-  const extraCommentNodes = [];
-  if (origCommentsWrapper && origCommentsWrapper !== dialog) {
-    [...origCommentsWrapper.children].forEach((child) => {
-      if (
-        child !== commentsHeading &&
-        !child.contains(commentsHeading) &&
-        child !== commentForm &&
-        !child.contains(commentForm) &&
-        !/Войдите,\s*чтобы оставить комментарий/i.test(child.textContent.trim())
-      ) {
-        extraCommentNodes.push(child);
-      }
-    });
-  }
+  // Находим контейнер со списком комментариев внутри всего диалога (даже если он вне обёртки заголовка)
+  const rawCommentCandidates = [...dialog.querySelectorAll('div, ul, section')].filter((el) => {
+    if (el === dialog) return false;
+    if (el === commentsHeading || el.contains(commentsHeading)) return false;
+    if (el === commentForm || el.contains(commentForm)) return false;
+    if (
+      el.contains(posterImg) ||
+      el.contains(titleEl) ||
+      el.contains(statusSelect) ||
+      el.contains(scoreSelect) ||
+      el.contains(textarea)
+    ) {
+      return false;
+    }
+    const idCls = `${el.id || ''} ${typeof el.className === 'string' ? el.className : ''}`;
+    return /comment/i.test(idCls) || el.tagName === 'UL';
+  });
+
+  const extraCommentNodes = rawCommentCandidates.filter(
+    (el) => !rawCommentCandidates.some((other) => other !== el && el.contains(other))
+  );
 
   // Собираем эталонную структуру .title-modal-box
   const box = document.createElement('div');
@@ -512,6 +517,8 @@ function initAnimeDetailsModal() {
   }
 
   extraCommentNodes.forEach((node) => {
+    node.hidden = false;
+    node.style.display = '';
     node.classList.add('tm-comments-feed');
     commentsSection.appendChild(node);
   });
