@@ -1360,3 +1360,183 @@ if (document.readyState === 'loading') {
 } else {
   bootstrapUI();
 }
+// === V2 AUTH MODAL UPGRADE ===
+function initAuthModalV2() {
+  const dialog = [...document.querySelectorAll('dialog')].find(
+    (d) =>
+      d.id !== 'v2-settings-dialog' &&
+      d.id !== 'v2-avatar-dialog' &&
+      !d.classList.contains('tm-dialog-root') &&
+      (d.querySelector('input[type="password"]') || /Продолжить через Google/i.test(d.textContent))
+  );
+  if (!dialog || dialog.dataset.v2AuthReady === '1') return;
+  dialog.dataset.v2AuthReady = '1';
+  dialog.classList.add('v2-glass-dialog', 'v2-auth-dialog');
+
+  const closeBtn = [...dialog.querySelectorAll('button')].find(
+    (b) => ['✕', '×', 'X'].includes(b.textContent.trim()) || b.className.includes('close')
+  );
+  const googleBtn = [...dialog.querySelectorAll('button')].find((b) =>
+    /Google/i.test(b.textContent)
+  );
+  const tabBtns = [...dialog.querySelectorAll('button')].filter(
+    (b) =>
+      b !== closeBtn &&
+      b !== googleBtn &&
+      b.type !== 'submit' &&
+      /^(Вход|Регистрация)$/i.test(b.textContent.trim())
+  );
+  const form = dialog.querySelector('form');
+  const emailInput = dialog.querySelector('input[type="email"]');
+  const passInput = dialog.querySelector('input[type="password"]');
+  const textInputs = [...dialog.querySelectorAll('input[type="text"]')];
+  const nickInput = textInputs.find((i) => i !== emailInput && i !== passInput) || null;
+  const submitBtn =
+    form?.querySelector('button[type="submit"]') ||
+    [...dialog.querySelectorAll('button')].find(
+      (b) =>
+        b !== closeBtn &&
+        b !== googleBtn &&
+        !tabBtns.includes(b) &&
+        /(Войти|Создать|Зарегистрироваться)/i.test(b.textContent)
+    );
+  const errorBox = [...dialog.querySelectorAll('p, div, span')].find(
+    (el) =>
+      !el.children.length &&
+      /error|ошибк|alert|status|msg/i.test(`${el.id || ''} ${typeof el.className === 'string' ? el.className : ''}`)
+  );
+
+  const shell = document.createElement('div');
+  shell.className = 'v2-auth-inset';
+
+  const aside = document.createElement('aside');
+  aside.className = 'v2-auth-art';
+  aside.innerHTML = `
+    <div class="v2-auth-logo">Ani<span>Track</span></div>
+    <div class="v2-auth-center">
+      <h2>Ваш личный трекер онгоингов</h2>
+      <p>Ведите списки просмотра, отмечайте серии и оценивайте релизы в одном окне.</p>
+    </div>
+    <ul class="v2-auth-perks">
+      <li><span class="v2-auth-check">✓</span>Синхронизация через Supabase</li>
+      <li><span class="v2-auth-check">✓</span>Каталог AniList + AniLiberty</li>
+      <li><span class="v2-auth-check">✓</span>Расписание выхода новых серий</li>
+    </ul>
+  `;
+  shell.appendChild(aside);
+
+  const right = document.createElement('div');
+  right.className = 'v2-auth-body';
+
+  const head = document.createElement('div');
+  head.className = 'v2-auth-head';
+
+  const tabsWrap = document.createElement('div');
+  tabsWrap.className = 'v2-auth-tabs';
+  tabBtns.forEach((btn) => {
+    btn.classList.add('v2-auth-tab');
+    tabsWrap.appendChild(btn);
+  });
+  head.appendChild(tabsWrap);
+
+  if (closeBtn) {
+    closeBtn.className = 'modal-close-x';
+    closeBtn.textContent = '✕';
+    head.appendChild(closeBtn);
+  }
+  right.appendChild(head);
+
+  if (googleBtn) {
+    googleBtn.className = 'v2-auth-google';
+    right.appendChild(googleBtn);
+  }
+
+  const sep = document.createElement('div');
+  sep.className = 'v2-auth-sep';
+  sep.textContent = 'или по почте';
+  right.appendChild(sep);
+
+  const targetForm = form || document.createElement('div');
+  targetForm.className = 'v2-auth-form';
+
+  function wrapFieldWithIcon(input, svgPath, placeholderText) {
+    if (!input) return null;
+    const oldWrap = input.closest('label, .field, .form-group, div');
+    const row = document.createElement('div');
+    row.className = 'v2-auth-field';
+    if (oldWrap && oldWrap !== targetForm && oldWrap !== dialog && oldWrap.hidden) {
+      row.hidden = true;
+    }
+
+    const box = document.createElement('div');
+    box.className = 'v2-auth-input-wrap';
+    box.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${svgPath}</svg>`;
+
+    if (!input.placeholder) input.placeholder = placeholderText;
+    box.appendChild(input);
+    row.appendChild(box);
+
+    if (oldWrap && oldWrap !== targetForm && oldWrap !== dialog) {
+      new MutationObserver(() => {
+        row.hidden = oldWrap.hidden || oldWrap.style.display === 'none';
+      }).observe(oldWrap, { attributes: true, attributeFilter: ['hidden', 'style'] });
+    }
+    return row;
+  }
+
+  const nickRow = wrapFieldWithIcon(
+    nickInput,
+    '<circle cx="12" cy="8" r="4"/><path d="M4 20c1.8-3.6 5-5 8-5s6.2 1.4 8 5"/>',
+    'Никнейм'
+  );
+  const emailRow = wrapFieldWithIcon(
+    emailInput,
+    '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="m22 7-10 6L2 7"/>',
+    'Email'
+  );
+  const passRow = wrapFieldWithIcon(
+    passInput,
+    '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    'Пароль'
+  );
+
+  [...targetForm.children].forEach((ch) => {
+    if (ch !== submitBtn && ch !== errorBox) ch.hidden = true;
+  });
+
+  if (nickRow) targetForm.appendChild(nickRow);
+  if (emailRow) targetForm.appendChild(emailRow);
+  if (passRow) targetForm.appendChild(passRow);
+  if (errorBox) {
+    errorBox.classList.add('v2-auth-error');
+    targetForm.appendChild(errorBox);
+  }
+  if (submitBtn) {
+    submitBtn.className = 'v2-auth-submit';
+    targetForm.appendChild(submitBtn);
+  }
+
+  right.appendChild(targetForm);
+  shell.appendChild(right);
+
+  [...dialog.children].forEach((ch) => {
+    if (ch !== shell) ch.hidden = true;
+  });
+  dialog.appendChild(shell);
+
+  function syncAuthTabs() {
+    const regTab = tabBtns.find((b) => /Регистрация/i.test(b.textContent));
+    const isReg = Boolean(regTab && regTab.classList.contains('active'));
+    if (nickRow) nickRow.hidden = !isReg;
+  }
+
+  tabBtns.forEach((btn) => btn.addEventListener('click', () => setTimeout(syncAuthTabs, 10)));
+  new MutationObserver(syncAuthTabs).observe(dialog, {
+    attributes: true,
+    subtree: true,
+    attributeFilter: ['open', 'class', 'hidden'],
+  });
+  syncAuthTabs();
+}
+
+initAuthModalV2();
