@@ -1,3 +1,4 @@
+import { clearApiCache } from './api.js';
 import { fetchLibertyReleaseById } from './providers/aniliberty.js';
 import { findSynopsisByTitle } from './translate.js';
 
@@ -55,9 +56,9 @@ function loadPrefs() {
   }
 }
 
-function savePrefs(prefs) {
+function savePrefs(p) {
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    localStorage.setItem(PREFS_KEY, JSON.stringify(p));
   } catch {}
 }
 
@@ -133,7 +134,11 @@ function enhanceCatalogSelects() {
     function syncMenu() {
       const opts = [...select.options];
       const selected = opts.find((o) => o.value === select.value) || opts[0];
-      trigger.querySelector('.v2-cselect-label').textContent = selected ? selected.textContent : 'Выбрать';
+      const nextLabel = selected ? selected.textContent : 'Выбрать';
+      const labelEl = trigger.querySelector('.v2-cselect-label');
+      if (labelEl.textContent !== nextLabel) {
+        labelEl.textContent = nextLabel;
+      }
 
       menu.innerHTML = '';
       opts.forEach((opt) => {
@@ -161,13 +166,7 @@ function enhanceCatalogSelects() {
       }
     });
 
-    new MutationObserver(syncMenu).observe(select, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['value'],
-    });
-
+    new MutationObserver(syncMenu).observe(select, { childList: true });
     syncMenu();
   });
 }
@@ -179,23 +178,34 @@ document.addEventListener('click', (e) => {
 });
 
 // =========================================================
-// 2. ПЕРЕСТРОЙКА МОДАЛКИ ИНФО ОБ АНИМЕ ПОД МАКЕТ (.title-modal-box)
+// 2. ЦВЕТА СТАТУСОВ НА КАРТОЧКАХ И МОДАЛКА АНИМЕ
 // =========================================================
 function colorizeCardStatusBadges() {
   document.querySelectorAll('.anime-card span, .card span, [data-uid] span').forEach((badge) => {
     const txt = badge.textContent.trim();
-    if (txt === 'Смотрю') badge.dataset.v2Status = 'watching';
-    else if (txt === 'В планах') badge.dataset.v2Status = 'planned';
-    else if (txt === 'Просмотрено') badge.dataset.v2Status = 'completed';
-    else if (txt === 'Брошено') badge.dataset.v2Status = 'dropped';
+    let target = '';
+    if (txt === 'Смотрю') target = 'watching';
+    else if (txt === 'В планах') target = 'planned';
+    else if (txt === 'Просмотрено') target = 'completed';
+    else if (txt === 'Брошено') target = 'dropped';
+
+    if (target && badge.dataset.v2Status !== target) {
+      badge.dataset.v2Status = target;
+    }
   });
 }
 
 function isUserLoggedIn() {
   const header = document.querySelector('header');
   if (!header) return false;
-  const loginBtn = [...header.querySelectorAll('button')].find(
-    (b) => b.textContent.trim() === 'Войти'
+
+  const logoutBtn = [...header.querySelectorAll('button, a')].find(
+    (b) => /выйти/i.test(b.textContent) && !b.hidden && b.offsetParent !== null
+  );
+  if (logoutBtn) return true;
+
+  const loginBtn = [...header.querySelectorAll('button, a')].find(
+    (b) => /войти/i.test(b.textContent)
   );
   if (!loginBtn) return false;
   return loginBtn.hidden || loginBtn.style.display === 'none' || loginBtn.offsetParent === null;
@@ -212,13 +222,64 @@ function initAnimeDetailsModal() {
   dialog.dataset.v2ModalReady = '1';
   dialog.classList.add('v2-glass-dialog', 'tm-dialog-root');
 
-  // Находим все существующие элементы в модалке, чтобы сохранить их ID и обработчики из ui.js/main.js
   const closeBtn = [...dialog.querySelectorAll('button')].find(
     (b) => ['✕', '×', 'X'].includes(b.textContent.trim()) || b.className.includes('close')
   );
   const posterImg = dialog.querySelector('img');
-  const titleEl = dialog.querySelector('h2, h3');
-  const origTitleEl = titleEl?.nextElementSibling?.tagName === 'P' ? titleEl.nextElementSibling : null;
+  const titleEl = dialog.querySelector('h2, [id*="title"]');
+  const origTitleEl =
+    dialog.querySelector('[id*="orig"], [class*="orig"]') ||
+    (titleEl?.nextElementSibling?.tagName === 'P' ? titleEl.nextElementSibling : null);
+
+  const seasonMetaEl =
+    dialog.querySelector('[id*="meta"], [class*="meta"]') ||
+    [...dialog.querySelectorAll('p, span, div')].find(
+      (el) =>
+        el !== titleEl &&
+        el !== origTitleEl &&
+        !el.children.length &&
+        /(эп\.|онгоинг|Зима|Весна|Лето|Осень|WINTER|SPRING|SUMMER|FALL)/i.test(el.textContent)
+    );
+
+  const apiScoreEl =
+    dialog.querySelector('[id*="api-score"], [id*="global-score"], [class*="api-score"]') ||
+    [...dialog.querySelectorAll('span, div, p')].find(
+      (el) => !el.children.length && el.textContent.includes('Общая оценка')
+    );
+  const siteScoreEl =
+    dialog.querySelector('[id*="site-score"], [id*="site-rating"], [class*="site-rating"]') ||
+    [...dialog.querySelectorAll('span, div, p')].find(
+      (el) => !el.children.length && el.textContent.includes('Оценка сайта')
+    );
+
+  const genresEl =
+    dialog.querySelector('[id*="genre"], [class*="genre"]') ||
+    [...dialog.querySelectorAll('div')].find(
+      (el) =>
+        el !== seasonMetaEl?.parentElement &&
+        !el.querySelector('button, select, input, textarea, img, h2, h3') &&
+        (el.id?.includes('tag') || el.className?.includes('tag') || el.className?.includes('chips'))
+    );
+
+  const synopsisEl =
+    dialog.querySelector('[id*="desc"], [id*="synopsis"], [class*="desc"], [class*="synopsis"]') ||
+    [...dialog.querySelectorAll('p')].find(
+      (p) =>
+        p !== origTitleEl &&
+        p !== seasonMetaEl &&
+        !p.closest('form') &&
+        !p.textContent.includes('Комментариев пока нет') &&
+        !p.textContent.includes('500 символов') &&
+        !p.textContent.includes('Войдите')
+    );
+
+  // Скрываем старую подсказку входа в комментариях
+  [...dialog.querySelectorAll('p, span, div')].forEach((el) => {
+    if (!el.children.length && /Войдите,\s*чтобы оставить комментарий/i.test(el.textContent.trim())) {
+      el.hidden = true;
+      el.style.display = 'none';
+    }
+  });
 
   const selects = [...dialog.querySelectorAll('select')];
   const statusSelect = selects.find((s) =>
@@ -236,40 +297,28 @@ function initAnimeDetailsModal() {
   const commentsHeading = [...dialog.querySelectorAll('h3, h4')].find((h) =>
     h.textContent.includes('Комментарии')
   );
-  const commentsListEl =
-    [...dialog.querySelectorAll('div, ul')].find(
-      (el) =>
-        el !== commentForm &&
-        !el.contains(textarea) &&
-        (el.id?.includes('comment') || el.textContent.includes('Комментариев пока нет'))
-    ) || null;
 
-  const synopsisEl = [...dialog.querySelectorAll('p')].find(
-    (p) =>
-      p !== origTitleEl &&
-      !p.closest('form') &&
-      !p.textContent.includes('Комментариев пока нет') &&
-      !p.textContent.includes('500 символов')
-  );
+  // Находим родительский блок комментариев и забираем оттуда контейнер со списком всех сообщений
+  const origCommentsWrapper = commentsHeading?.closest('section, div') || commentForm?.parentElement || null;
+  const extraCommentNodes = [];
+  if (origCommentsWrapper && origCommentsWrapper !== dialog) {
+    [...origCommentsWrapper.children].forEach((child) => {
+      if (
+        child !== commentsHeading &&
+        !child.contains(commentsHeading) &&
+        child !== commentForm &&
+        !child.contains(commentForm) &&
+        !/Войдите,\s*чтобы оставить комментарий/i.test(child.textContent.trim())
+      ) {
+        extraCommentNodes.push(child);
+      }
+    });
+  }
 
-  // Находим контейнеры метаданных, оценок и жанров
-  const metaBlocks = [...dialog.querySelectorAll('div, p')].filter((el) => {
-    if (el === titleEl || el === origTitleEl || el === synopsisEl) return false;
-    if (el.contains(posterImg) || el.contains(titleEl) || el.contains(statusSelect) || el.contains(textarea)) return false;
-    const txt = el.textContent.trim();
-    return (
-      txt.includes('Общая оценка') ||
-      txt.includes('Оценка сайта') ||
-      txt.includes('эп.') ||
-      (el.children.length >= 2 && el.children.length <= 8 && txt.length < 140 && !el.querySelector('button, select, input'))
-    );
-  });
-
-  // Создаём чистый каркас из макета (.title-modal-box)
+  // Собираем эталонную структуру .title-modal-box
   const box = document.createElement('div');
   box.className = 'title-modal-box';
 
-  // Верхняя полоса: бейдж источника + кнопка закрытия
   const topBar = document.createElement('div');
   topBar.className = 'tm-top-bar';
 
@@ -286,7 +335,6 @@ function initAnimeDetailsModal() {
   }
   box.appendChild(topBar);
 
-  // Двухколоночный Hero (.tm-hero: 210px 1fr)
   const hero = document.createElement('div');
   hero.className = 'tm-hero';
 
@@ -309,25 +357,35 @@ function initAnimeDetailsModal() {
   }
   infoCol.appendChild(titleGroup);
 
-  const metaWrap = document.createElement('div');
-  metaWrap.className = 'tm-meta-wrap';
-  metaBlocks.forEach((blk) => {
-    if (!metaWrap.contains(blk) && !blk.parentElement?.closest('.tm-meta-wrap')) {
-      metaWrap.appendChild(blk);
-    }
-  });
-  if (metaWrap.children.length) infoCol.appendChild(metaWrap);
+  const metaStrip = document.createElement('div');
+  metaStrip.className = 'tm-meta-strip';
+  if (seasonMetaEl) {
+    seasonMetaEl.className = 'tm-pill';
+    metaStrip.appendChild(seasonMetaEl);
+  }
+  if (apiScoreEl) {
+    apiScoreEl.className = 'tm-pill tm-pill-gold';
+    metaStrip.appendChild(apiScoreEl);
+  }
+  if (siteScoreEl) {
+    siteScoreEl.className = 'tm-pill tm-pill-accent';
+    metaStrip.appendChild(siteScoreEl);
+  }
+  if (metaStrip.children.length) infoCol.appendChild(metaStrip);
+
+  if (genresEl) {
+    genresEl.className = 'tm-genres-row';
+    infoCol.appendChild(genresEl);
+  }
 
   if (synopsisEl) {
-    synopsisEl.classList.add('tm-synopsis-card');
+    synopsisEl.className = 'tm-synopsis-card';
     infoCol.appendChild(synopsisEl);
   }
 
-  // Карточка управления трекером (.tm-tracker-card)
   const trackerCard = document.createElement('div');
   trackerCard.className = 'tm-tracker-card';
 
-  // Статусы
   let statusPillsWrap = null;
   if (statusSelect) {
     const stBlock = document.createElement('div');
@@ -358,7 +416,6 @@ function initAnimeDetailsModal() {
     trackerCard.appendChild(stBlock);
   }
 
-  // Нижний ряд трекера: Оценка 1..10 + Прогресс серий
   const bottomTrackerRow = document.createElement('div');
   bottomTrackerRow.className = 'tm-tracker-bottom';
 
@@ -395,6 +452,7 @@ function initAnimeDetailsModal() {
   let progressFill = null;
   if (epRowEl) {
     const epBlock = document.createElement('div');
+    epBlock.className = 'tm-ep-block';
     const epLbl = document.createElement('div');
     epLbl.className = 'tm-field-lbl';
     epLbl.textContent = 'Прогресс серий';
@@ -418,10 +476,9 @@ function initAnimeDetailsModal() {
   hero.appendChild(infoCol);
   box.appendChild(hero);
 
-  // Секция комментариев
+  // Комментарии: заголовок + плашка/форма + список всех комментариев
   const commentsSection = document.createElement('div');
   commentsSection.className = 'tm-comments-section';
-
   if (commentsHeading) commentsSection.appendChild(commentsHeading);
 
   let guestBanner = null;
@@ -435,7 +492,7 @@ function initAnimeDetailsModal() {
     guestBanner.querySelector('button').addEventListener('click', () => {
       dialog.close?.();
       const loginBtn = [...document.querySelectorAll('header button, nav button')].find(
-        (b) => b.textContent.trim() === 'Войти'
+        (b) => /войти/i.test(b.textContent)
       );
       loginBtn?.click();
     });
@@ -454,12 +511,13 @@ function initAnimeDetailsModal() {
     });
   }
 
-  if (commentsListEl) {
-    commentsSection.appendChild(commentsListEl);
-  }
+  extraCommentNodes.forEach((node) => {
+    node.classList.add('tm-comments-feed');
+    commentsSection.appendChild(node);
+  });
+
   box.appendChild(commentsSection);
 
-  // Скрываем старые пустые обёртки и вставляем новую структуру
   [...dialog.children].forEach((ch) => {
     if (ch !== box) ch.hidden = true;
   });
@@ -479,14 +537,17 @@ function initAnimeDetailsModal() {
   }
 
   function syncControls() {
+    const uid =
+      dialog.dataset.uid ||
+      document.querySelector('[data-uid].active, [data-uid]:hover')?.dataset.uid ||
+      '';
     const activeProvBtn = document.querySelector('[data-provider].active');
-    if (activeProvBtn) {
-      sourceBadge.textContent =
-        activeProvBtn.dataset.provider === 'aniliberty'
-          ? 'AniLiberty'
-          : activeProvBtn.dataset.provider === 'merged'
-          ? 'AniList + AniLiberty'
-          : 'AniList';
+    if (uid.startsWith('lib_')) {
+      sourceBadge.textContent = 'AniLiberty';
+    } else if (activeProvBtn?.dataset.provider === 'aniliberty') {
+      sourceBadge.textContent = 'AniLiberty';
+    } else {
+      sourceBadge.textContent = 'AniList';
     }
 
     if (statusSelect && statusPillsWrap) {
@@ -505,6 +566,7 @@ function initAnimeDetailsModal() {
       const logged = isUserLoggedIn();
       guestBanner.hidden = logged;
       commentForm.hidden = !logged;
+      if (logged && textarea) textarea.disabled = false;
     }
   }
 
@@ -515,7 +577,8 @@ function initAnimeDetailsModal() {
     if (!currentTitle || currentTitle === lastTitle) return;
     lastTitle = currentTitle;
 
-    if (!synopsisEl.textContent.includes('Описание пока не добавлено')) return;
+    const curText = synopsisEl.textContent.trim();
+    if (curText && !curText.includes('Описание пока не добавлено')) return;
 
     const origTitle = (origTitleEl?.textContent || '').trim();
     const uid =
@@ -537,17 +600,13 @@ function initAnimeDetailsModal() {
     }
   }
 
+  dialog.addEventListener('click', () => setTimeout(syncControls, 30));
   new MutationObserver(() => {
     syncControls();
     ensureSynopsisLoaded();
-  }).observe(dialog, {
-    attributes: true,
-    attributeFilter: ['open', 'data-uid'],
-    childList: true,
-    subtree: true,
-    characterData: true,
-  });
+  }).observe(dialog, { attributes: true, attributeFilter: ['open', 'data-uid'] });
 
+  dialog._syncControls = syncControls;
   syncControls();
 }
 
@@ -570,6 +629,10 @@ function getEffectiveProfile() {
 
 function renderAvatarNode(container, profile) {
   if (!container) return;
+  const sig = `${profile.avatar || ''}|${profile.nick || ''}`;
+  if (container.dataset.avaSig === sig) return;
+  container.dataset.avaSig = sig;
+
   if (profile.avatar) {
     container.innerHTML = `<img src="${profile.avatar}" alt="Аватар" />`;
   } else {
@@ -797,7 +860,7 @@ function createSettingsModal() {
   swMerged.addEventListener('click', () => {
     prefs.mergedApi = !prefs.mergedApi;
     savePrefs(prefs);
-    syncMergedModeInHeader();
+    syncMergedModeInHeader(true);
     syncSettingsUI();
     showV2Toast(prefs.mergedApi ? 'Объединённый каталог включён' : 'Объединённый каталог выключен');
   });
@@ -813,7 +876,7 @@ function createSettingsModal() {
     btn.addEventListener('click', () => {
       prefs.mergedApi = false;
       savePrefs(prefs);
-      syncMergedModeInHeader();
+      syncMergedModeInHeader(true);
       document.querySelector(`[data-provider="${btn.dataset.v2prov}"]`)?.click();
       syncSettingsUI();
     });
@@ -853,28 +916,89 @@ function openSettingsModal() {
 }
 
 // =========================================================
-// 5. ШАПКА APPLE GLASS + КНОПКА НАСТРОЕК + АВАТАР В ШАПКЕ
+// 5. ШАПКА APPLE GLASS + НАСТРОЙКИ + АВАТАР В ШАПКЕ
 // =========================================================
-function syncMergedModeInHeader() {
-  const providerBtns = [...document.querySelectorAll('[data-provider]')];
-  if (!providerBtns.length) return;
-  const wrap = providerBtns[0].parentElement;
+function triggerCatalogReload() {
+  clearApiCache();
+  const baseBtns = [...document.querySelectorAll('[data-provider="anilist"], [data-provider="aniliberty"]')];
+  if (!baseBtns.length) return;
+
+  const activeBase = baseBtns.find((b) => b.classList.contains('active')) || baseBtns[0];
+  const otherBase = baseBtns.find((b) => b !== activeBase) || activeBase;
+
+  // Переключаем базовый провайдер туда-обратно, чтобы main.js гарантированно перерисовал все секции
+  if (otherBase !== activeBase) {
+    otherBase.click();
+  }
+  activeBase.click();
+
+  if (prefs.mergedApi) {
+    baseBtns.forEach((b) => b.classList.remove('active'));
+    const mergedBtn = document.querySelector('[data-provider="merged"]');
+    mergedBtn?.classList.add('active');
+  }
+}
+
+function syncMergedModeInHeader(shouldReload = false) {
+  const baseBtns = [...document.querySelectorAll('[data-provider="anilist"], [data-provider="aniliberty"]')];
+  if (!baseBtns.length) return;
+  const wrap = baseBtns[0].parentElement;
 
   let mergedBtn = wrap.querySelector('[data-provider="merged"]');
   if (!mergedBtn) {
     mergedBtn = document.createElement('button');
     mergedBtn.type = 'button';
-    mergedBtn.className = providerBtns[0].className;
+    mergedBtn.className = baseBtns[0].className.replace(/\bactive\b/g, '').trim();
     mergedBtn.dataset.provider = 'merged';
     mergedBtn.textContent = 'Оба API';
+    mergedBtn.addEventListener('click', () => {
+      prefs.mergedApi = true;
+      savePrefs(prefs);
+      syncMergedModeInHeader(true);
+      showV2Toast('Включён объединённый каталог (AniList + AniLiberty)');
+    });
     wrap.appendChild(mergedBtn);
   }
 
+  baseBtns.forEach((btn) => {
+    if (!btn.dataset.v2MergedHooked) {
+      btn.dataset.v2MergedHooked = '1';
+      btn.addEventListener('click', (e) => {
+        if (!e.isTrusted) return;
+        if (prefs.mergedApi) {
+          prefs.mergedApi = false;
+          savePrefs(prefs);
+          mergedBtn.hidden = true;
+          mergedBtn.classList.remove('active');
+          clearApiCache();
+        }
+      });
+    }
+  });
+
   mergedBtn.hidden = !prefs.mergedApi;
   if (prefs.mergedApi) {
-    mergedBtn.click();
-  } else if (mergedBtn.classList.contains('active')) {
-    providerBtns[0].click();
+    baseBtns.forEach((b) => b.classList.remove('active'));
+    mergedBtn.classList.add('active');
+  } else {
+    mergedBtn.classList.remove('active');
+    if (!baseBtns.some((b) => b.classList.contains('active'))) {
+      baseBtns[0].classList.add('active');
+    }
+  }
+
+  // Обновляем бейдж источника рядом с логотипом
+  const logoBadge = document.querySelector('header .badge, header [class*="badge"], header [class*="source"]');
+  if (logoBadge && !logoBadge.closest('[data-provider]') && logoBadge.textContent.match(/AniList|AniLiberty|Оба API/)) {
+    logoBadge.textContent = prefs.mergedApi
+      ? 'AniList + AniLiberty'
+      : baseBtns[1]?.classList.contains('active')
+      ? 'AniLiberty'
+      : 'AniList';
+  }
+
+  if (shouldReload) {
+    triggerCatalogReload();
   }
 }
 
@@ -884,10 +1008,10 @@ function syncHeaderUserPill() {
 
   const logged = isUserLoggedIn();
   const logoutBtn = [...header.querySelectorAll('button')].find(
-    (b) => b.textContent.trim().includes('Выйти')
+    (b) => /выйти/i.test(b.textContent)
   );
   const loginBtn = [...header.querySelectorAll('button')].find(
-    (b) => b.textContent.trim() === 'Войти'
+    (b) => /войти/i.test(b.textContent)
   );
 
   let pill = document.querySelector('#v2-header-avatar-pill');
@@ -909,11 +1033,16 @@ function syncHeaderUserPill() {
     }
   }
 
-  pill.hidden = !logged;
+  if (pill.hidden !== !logged) {
+    pill.hidden = !logged;
+  }
   if (logged) {
     const prof = getEffectiveProfile();
     renderAvatarNode(pill.querySelector('.v2-mini-ava'), prof);
-    pill.querySelector('.v2-mini-nick').textContent = prof.nick;
+    const nickEl = pill.querySelector('.v2-mini-nick');
+    if (nickEl && nickEl.textContent !== prof.nick) {
+      nickEl.textContent = prof.nick;
+    }
   }
 }
 
@@ -933,7 +1062,7 @@ function enhanceHeader() {
     settingsBtn.title = 'Настройки';
     settingsBtn.setAttribute('aria-label', 'Настройки');
     const targetRef =
-      [...header.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Войти') ||
+      [...header.querySelectorAll('button')].find((b) => /войти/i.test(b.textContent)) ||
       header.lastElementChild;
     if (targetRef && targetRef.parentElement) {
       targetRef.parentElement.insertBefore(settingsBtn, targetRef);
@@ -944,7 +1073,7 @@ function enhanceHeader() {
   settingsBtn.innerHTML = APPLE_GEAR_SVG;
   settingsBtn.addEventListener('click', openSettingsModal);
 
-  syncMergedModeInHeader();
+  syncMergedModeInHeader(true);
   syncHeaderUserPill();
 }
 
@@ -962,12 +1091,12 @@ function bootstrapUI() {
   initAnimeDetailsModal();
   colorizeCardStatusBadges();
 
-  new MutationObserver(() => {
-    enhanceCatalogSelects();
-    initAnimeDetailsModal();
-    colorizeCardStatusBadges();
+  setInterval(() => {
     syncHeaderUserPill();
-  }).observe(document.body, { childList: true, subtree: true });
+    colorizeCardStatusBadges();
+    enhanceCatalogSelects();
+    document.querySelector('.tm-dialog-root')?._syncControls?.();
+  }, 500);
 }
 
 if (document.readyState === 'loading') {

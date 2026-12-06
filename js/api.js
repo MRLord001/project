@@ -13,7 +13,25 @@ const PROVIDERS = { anilist, aniliberty };
 const cache = new Map();
 const controllers = new Map();
 const API_CACHE_PREFIX = 'anitrack_api_v4:';
+const PREFS_KEY = 'anitrack_ui_prefs_v2';
 const API_TTL_MS = 15 * 60 * 1000;
+
+export function clearApiCache() {
+  cache.clear();
+  try {
+    Object.keys(sessionStorage).forEach((k) => {
+      if (k.startsWith('anitrack_api_')) sessionStorage.removeItem(k);
+    });
+  } catch {}
+}
+
+function resolveProvider(providerName) {
+  try {
+    const prefs = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+    if (prefs.mergedApi) return 'merged';
+  } catch {}
+  return providerName || 'anilist';
+}
 
 function readSessionCache(key) {
   try {
@@ -112,15 +130,16 @@ async function runCached(channel, key, loader, fallbackFn) {
 }
 
 export function getCatalog(providerName, query = '', genreValue = '') {
+  const effective = resolveProvider(providerName);
   const cleanQuery = query.trim();
   const genreObj = findCatalogGenre(genreValue);
-  const key = `${providerName}:catalog:${cleanQuery.toLowerCase()}:${genreObj?.ru || 'all'}`;
+  const key = `${effective}:catalog:${cleanQuery.toLowerCase()}:${genreObj?.ru || 'all'}`;
 
   return runCached(
     'catalog',
     key,
     async (signal) => {
-      if (providerName === 'merged') {
+      if (effective === 'merged') {
         const [alRes, libRes] = await Promise.allSettled([
           !cleanQuery && !genreObj
             ? anilist.fetchTrending(signal)
@@ -138,9 +157,9 @@ export function getCatalog(providerName, query = '', genreValue = '') {
         return interleaveUnique(alItems, libItems, 24);
       }
 
-      const provider = PROVIDERS[providerName] || PROVIDERS.anilist;
+      const provider = PROVIDERS[effective] || PROVIDERS.anilist;
       if (!cleanQuery && !genreObj) return provider.fetchTrending(signal);
-      if (providerName !== 'aniliberty' && hasCyrillic(cleanQuery)) {
+      if (effective !== 'aniliberty' && hasCyrillic(cleanQuery)) {
         const list = await searchShikimori(cleanQuery, signal);
         return genreObj ? list.filter((a) => a.genres.includes(genreObj.ru)) : list;
       }
@@ -151,14 +170,15 @@ export function getCatalog(providerName, query = '', genreValue = '') {
 }
 
 export function getSeasonSection(providerName, seasonKey) {
+  const effective = resolveProvider(providerName);
   const year = new Date().getFullYear() - 1;
-  const key = `${providerName}:season:${seasonKey}:${year}`;
+  const key = `${effective}:season:${seasonKey}:${year}`;
 
   return runCached(
     'home-season',
     key,
     async (signal) => {
-      if (providerName === 'merged') {
+      if (effective === 'merged') {
         const [alRes, libRes] = await Promise.allSettled([
           seasonKey === 'all'
             ? anilist.fetchTrending(signal)
@@ -173,7 +193,7 @@ export function getSeasonSection(providerName, seasonKey) {
           8
         );
       }
-      const provider = PROVIDERS[providerName] || PROVIDERS.anilist;
+      const provider = PROVIDERS[effective] || PROVIDERS.anilist;
       return seasonKey === 'all'
         ? provider.fetchTrending(signal, 8).then((list) => list.slice(0, 8))
         : provider.fetchSeasonTop(seasonKey, year, signal);
@@ -183,13 +203,14 @@ export function getSeasonSection(providerName, seasonKey) {
 }
 
 export function getYearSection(providerName, groupKey, startYear, endYear) {
-  const key = `${providerName}:years:${groupKey}`;
+  const effective = resolveProvider(providerName);
+  const key = `${effective}:years:${groupKey}`;
 
   return runCached(
     `home-${groupKey}`,
     key,
     async (signal) => {
-      if (providerName === 'merged') {
+      if (effective === 'merged') {
         const [alRes, libRes] = await Promise.allSettled([
           anilist.fetchTopByYears(startYear, endYear, signal),
           aniliberty.fetchTopByYears(startYear, endYear, signal),
@@ -200,7 +221,7 @@ export function getYearSection(providerName, groupKey, startYear, endYear) {
           8
         );
       }
-      const provider = PROVIDERS[providerName] || PROVIDERS.anilist;
+      const provider = PROVIDERS[effective] || PROVIDERS.anilist;
       return provider.fetchTopByYears(startYear, endYear, signal);
     },
     () =>
@@ -211,13 +232,14 @@ export function getYearSection(providerName, groupKey, startYear, endYear) {
 }
 
 export function getSchedule(providerName, dayKey) {
-  const key = `${providerName}:schedule:${dayKey}`;
+  const effective = resolveProvider(providerName);
+  const key = `${effective}:schedule:${dayKey}`;
 
   return runCached(
     'schedule',
     key,
     async (signal) => {
-      if (providerName === 'merged') {
+      if (effective === 'merged') {
         const [alRes, libRes] = await Promise.allSettled([
           anilist.fetchScheduleByDay(dayKey, signal),
           aniliberty.fetchScheduleByDay(dayKey, signal),
@@ -228,7 +250,7 @@ export function getSchedule(providerName, dayKey) {
           24
         );
       }
-      const provider = PROVIDERS[providerName] || PROVIDERS.anilist;
+      const provider = PROVIDERS[effective] || PROVIDERS.anilist;
       return provider.fetchScheduleByDay(dayKey, signal);
     },
     () => getNormalizedFallback()
