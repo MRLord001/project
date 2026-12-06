@@ -97,3 +97,5 @@ export async function signOut() {
   if (!supabase) return;
   await supabase.auth.signOut().catch(() => {});
 }
+
+export { supabase };

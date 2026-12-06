@@ -1,18 +1,18 @@
-import * as anilist from './providers/anilist.js?v=10';
-import * as aniliberty from './providers/aniliberty.js?v=10';
+import * as anilist from './providers/anilist.js?v=12';
+import * as aniliberty from './providers/aniliberty.js?v=12';
 import { FALLBACK_ANIME } from './data/fallback.js';
 import {
   applyCachedTitles,
   localizeAnimeTitles,
   searchShikimori,
   hasCyrillic,
-} from './translate.js?v=10';
-import { findCatalogGenre, translateGenres } from './genres.js?v=10';
+} from './translate.js?v=12';
+import { findCatalogGenre, translateGenres } from './genres.js?v=12';
 
 const PROVIDERS = { anilist, aniliberty };
 const cache = new Map();
 const controllers = new Map();
-const API_CACHE_PREFIX = 'anitrack_api_v3:';
+const API_CACHE_PREFIX = 'anitrack_api_v4:';
 const API_TTL_MS = 15 * 60 * 1000;
 
 function readSessionCache(key) {
@@ -37,6 +37,24 @@ function writeSessionCache(key, data) {
       JSON.stringify({ ts: Date.now(), data })
     );
   } catch {}
+}
+
+function interleaveUnique(listA, listB, maxItems = 24) {
+  const result = [];
+  const seenTitles = new Set();
+  const maxLen = Math.max(listA.length, listB.length);
+
+  for (let i = 0; i < maxLen && result.length < maxItems; i++) {
+    for (const item of [listB[i], listA[i]]) {
+      if (!item) continue;
+      const norm = (item.ruTitle || item.title || '').trim().toLowerCase();
+      if (norm && seenTitles.has(norm)) continue;
+      if (norm) seenTitles.add(norm);
+      result.push(item);
+      if (result.length >= maxItems) break;
+    }
+  }
+  return result;
 }
 
 function getNormalizedFallback(query = '', genreObj = null) {
@@ -94,7 +112,6 @@ async function runCached(channel, key, loader, fallbackFn) {
 }
 
 export function getCatalog(providerName, query = '', genreValue = '') {
-  const provider = PROVIDERS[providerName] || PROVIDERS.anilist;
   const cleanQuery = query.trim();
   const genreObj = findCatalogGenre(genreValue);
   const key = `${providerName}:catalog:${cleanQuery.toLowerCase()}:${genreObj?.ru || 'all'}`;
@@ -103,6 +120,25 @@ export function getCatalog(providerName, query = '', genreValue = '') {
     'catalog',
     key,
     async (signal) => {
+      if (providerName === 'merged') {
+        const [alRes, libRes] = await Promise.allSettled([
+          !cleanQuery && !genreObj
+            ? anilist.fetchTrending(signal)
+            : hasCyrillic(cleanQuery)
+            ? searchShikimori(cleanQuery, signal).then((l) =>
+                genreObj ? l.filter((a) => a.genres.includes(genreObj.ru)) : l
+              )
+            : anilist.searchMedia(cleanQuery, signal, genreObj),
+          !cleanQuery && !genreObj
+            ? aniliberty.fetchTrending(signal)
+            : aniliberty.searchMedia(cleanQuery, signal, genreObj),
+        ]);
+        const alItems = alRes.status === 'fulfilled' ? alRes.value : [];
+        const libItems = libRes.status === 'fulfilled' ? libRes.value : [];
+        return interleaveUnique(alItems, libItems, 24);
+      }
+
+      const provider = PROVIDERS[providerName] || PROVIDERS.anilist;
       if (!cleanQuery && !genreObj) return provider.fetchTrending(signal);
       if (providerName !== 'aniliberty' && hasCyrillic(cleanQuery)) {
         const list = await searchShikimori(cleanQuery, signal);
@@ -115,29 +151,58 @@ export function getCatalog(providerName, query = '', genreValue = '') {
 }
 
 export function getSeasonSection(providerName, seasonKey) {
-  const provider = PROVIDERS[providerName] || PROVIDERS.anilist;
   const year = new Date().getFullYear() - 1;
   const key = `${providerName}:season:${seasonKey}:${year}`;
 
   return runCached(
     'home-season',
     key,
-    (signal) =>
-      seasonKey === 'all'
+    async (signal) => {
+      if (providerName === 'merged') {
+        const [alRes, libRes] = await Promise.allSettled([
+          seasonKey === 'all'
+            ? anilist.fetchTrending(signal)
+            : anilist.fetchSeasonTop(seasonKey, year, signal),
+          seasonKey === 'all'
+            ? aniliberty.fetchTrending(signal, 8)
+            : aniliberty.fetchSeasonTop(seasonKey, year, signal),
+        ]);
+        return interleaveUnique(
+          alRes.status === 'fulfilled' ? alRes.value : [],
+          libRes.status === 'fulfilled' ? libRes.value : [],
+          8
+        );
+      }
+      const provider = PROVIDERS[providerName] || PROVIDERS.anilist;
+      return seasonKey === 'all'
         ? provider.fetchTrending(signal, 8).then((list) => list.slice(0, 8))
-        : provider.fetchSeasonTop(seasonKey, year, signal),
+        : provider.fetchSeasonTop(seasonKey, year, signal);
+    },
     () => getNormalizedFallback().slice(0, 4)
   );
 }
 
 export function getYearSection(providerName, groupKey, startYear, endYear) {
-  const provider = PROVIDERS[providerName] || PROVIDERS.anilist;
   const key = `${providerName}:years:${groupKey}`;
 
   return runCached(
     `home-${groupKey}`,
     key,
-    (signal) => provider.fetchTopByYears(startYear, endYear, signal),
+    async (signal) => {
+      if (providerName === 'merged') {
+        const [alRes, libRes] = await Promise.allSettled([
+          anilist.fetchTopByYears(startYear, endYear, signal),
+          aniliberty.fetchTopByYears(startYear, endYear, signal),
+        ]);
+        return interleaveUnique(
+          alRes.status === 'fulfilled' ? alRes.value : [],
+          libRes.status === 'fulfilled' ? libRes.value : [],
+          8
+        );
+      }
+      const provider = PROVIDERS[providerName] || PROVIDERS.anilist;
+      return provider.fetchTopByYears(startYear, endYear, signal);
+    },
     () =>
       getNormalizedFallback().filter(
         (a) => (a.year || 2020) >= startYear && (a.year || 2020) <= endYear
@@ -146,13 +211,26 @@ export function getYearSection(providerName, groupKey, startYear, endYear) {
 }
 
 export function getSchedule(providerName, dayKey) {
-  const provider = PROVIDERS[providerName] || PROVIDERS.anilist;
   const key = `${providerName}:schedule:${dayKey}`;
 
   return runCached(
     'schedule',
     key,
-    (signal) => provider.fetchScheduleByDay(dayKey, signal),
+    async (signal) => {
+      if (providerName === 'merged') {
+        const [alRes, libRes] = await Promise.allSettled([
+          anilist.fetchScheduleByDay(dayKey, signal),
+          aniliberty.fetchScheduleByDay(dayKey, signal),
+        ]);
+        return interleaveUnique(
+          alRes.status === 'fulfilled' ? alRes.value : [],
+          libRes.status === 'fulfilled' ? libRes.value : [],
+          24
+        );
+      }
+      const provider = PROVIDERS[providerName] || PROVIDERS.anilist;
+      return provider.fetchScheduleByDay(dayKey, signal);
+    },
     () => getNormalizedFallback()
   );
 }
