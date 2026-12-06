@@ -2054,12 +2054,13 @@ header.v2-apple-header a {
   white-space: nowrap !important;
   flex-shrink: 0 !important;
 }
+
 /* === COMMENTS FEED & COMPOSER POLISH === */
 .tm-comment-composer {
   background: rgba(255, 255, 255, 0.04) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
   border-radius: 14px !important;
-  padding: 12px !important;
+  padding: 12px 14px !important;
   display: flex !important;
   flex-direction: column !important;
   gap: 8px !important;
@@ -2067,16 +2068,47 @@ header.v2-apple-header a {
 
 .tm-comment-composer textarea {
   width: 100% !important;
-  min-height: 62px !important;
+  min-height: 64px !important;
   background: transparent !important;
   border: none !important;
+  border-radius: 0 !important;
   box-shadow: none !important;
   outline: none !important;
   padding: 0 !important;
+  margin: 0 !important;
   color: #f5f6fa !important;
   font-family: inherit !important;
   font-size: 13.5px !important;
+  line-height: 1.45 !important;
   resize: vertical;
+}
+
+.tm-composer-footer {
+  display: flex !important;
+  flex-direction: row !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+  padding-top: 9px !important;
+  margin-top: 2px !important;
+  width: 100% !important;
+  text-align: left !important;
+}
+
+.tm-composer-footer span,
+.tm-composer-footer small,
+.tm-composer-footer p {
+  font-size: 12px !important;
+  color: #8b93a5 !important;
+  margin: 0 !important;
+}
+
+.tm-composer-footer button {
+  padding: 7px 16px !important;
+  border-radius: 11px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  margin: 0 !important;
 }
 
 .tm-comments-feed {

@@ -298,27 +298,26 @@ function initAnimeDetailsModal() {
     h.textContent.includes('Комментарии')
   );
 
-  // Находим контейнер со списком комментариев внутри всего диалога (даже если он вне обёртки заголовка)
-  const rawCommentCandidates = [...dialog.querySelectorAll('div, ul, section')].filter((el) => {
-    if (el === dialog) return false;
-    if (el === commentsHeading || el.contains(commentsHeading)) return false;
-    if (el === commentForm || el.contains(commentForm)) return false;
-    if (
-      el.contains(posterImg) ||
-      el.contains(titleEl) ||
-      el.contains(statusSelect) ||
-      el.contains(scoreSelect) ||
-      el.contains(textarea)
-    ) {
-      return false;
-    }
-    const idCls = `${el.id || ''} ${typeof el.className === 'string' ? el.className : ''}`;
-    return /comment/i.test(idCls) || el.tagName === 'UL';
-  });
+  // Находим общий родительский блок секции комментариев и забираем из него контейнер списка сообщений
+  let commentsRoot = commentForm?.parentElement || commentsHeading?.parentElement || null;
+  while (commentsRoot && commentsRoot !== dialog && commentsHeading && !commentsRoot.contains(commentsHeading)) {
+    commentsRoot = commentsRoot.parentElement;
+  }
 
-  const extraCommentNodes = rawCommentCandidates.filter(
-    (el) => !rawCommentCandidates.some((other) => other !== el && el.contains(other))
-  );
+  const extraCommentNodes = [];
+  if (commentsRoot && commentsRoot !== dialog) {
+    [...commentsRoot.children].forEach((child) => {
+      if (
+        child !== commentsHeading &&
+        !child.contains(commentsHeading) &&
+        child !== commentForm &&
+        !child.contains(commentForm) &&
+        !/Войдите,\s*чтобы оставить комментарий/i.test(child.textContent.trim())
+      ) {
+        extraCommentNodes.push(child);
+      }
+    });
+  }
 
   // Собираем эталонную структуру .title-modal-box
   const box = document.createElement('div');
@@ -506,9 +505,25 @@ function initAnimeDetailsModal() {
     commentForm.classList.add('tm-comment-composer');
     commentsSection.appendChild(commentForm);
 
+    const submitBtn = commentForm.querySelector('button[type="submit"], button');
     const charCounterEl = [...commentForm.querySelectorAll('span, small, p')].find((el) =>
-      el.textContent.includes('500 символов')
+      el.textContent.includes('500')
     );
+
+    // Выстраиваем нижнюю панель композера в одну строку: счётчик слева, кнопка справа
+    const footerRow = submitBtn?.parentElement && submitBtn.parentElement !== commentForm
+      ? submitBtn.parentElement
+      : document.createElement('div');
+    footerRow.classList.add('tm-composer-footer');
+    if (footerRow.parentElement !== commentForm) {
+      if (charCounterEl) footerRow.appendChild(charCounterEl);
+      if (submitBtn) footerRow.appendChild(submitBtn);
+      commentForm.appendChild(footerRow);
+    }
+
+    if (charCounterEl) {
+      charCounterEl.textContent = `${textarea.value.length} / 500`;
+    }
     textarea.addEventListener('input', () => {
       if (charCounterEl) {
         charCounterEl.textContent = `${textarea.value.length} / 500`;
