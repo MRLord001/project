@@ -1,6 +1,5 @@
-import { fetchLibertyReleaseById } from './providers/aniliberty.js?v=12';
-import { findSynopsisByTitle } from './translate.js?v=12';
-import * as authMod from './auth.js?v=12';
+import { fetchLibertyReleaseById } from './providers/aniliberty.js';
+import { findSynopsisByTitle } from './translate.js';
 
 const PREFS_KEY = 'anitrack_ui_prefs_v2';
 const AVATAR_STORE_KEY = 'anitrack_user_profiles_v2';
@@ -93,7 +92,6 @@ function showV2Toast(message) {
 }
 
 const prefs = loadPrefs();
-let currentUser = null;
 
 function applyVisualPrefs() {
   document.documentElement.style.setProperty('--accent', prefs.accent);
@@ -104,7 +102,7 @@ function applyVisualPrefs() {
 }
 
 // =========================================================
-// 1. КАСТОМНЫЕ ВЫПАДАЮЩИЕ СПИСКИ В КАТАЛОГЕ (ВМЕСТО <SELECT>)
+// 1. КАСТОМНЫЕ ВЫПАДАЮЩИЕ СПИСКИ В КАТАЛОГЕ
 // =========================================================
 function enhanceCatalogSelects() {
   const selects = [...document.querySelectorAll('select')].filter(
@@ -181,7 +179,7 @@ document.addEventListener('click', (e) => {
 });
 
 // =========================================================
-// 2. ОБНОВЛЁННАЯ МОДАЛКА АНИМЕ + ЦВЕТА СТАТУСОВ НА КАРТОЧКАХ
+// 2. ПЕРЕСТРОЙКА МОДАЛКИ ИНФО ОБ АНИМЕ ПОД МАКЕТ (.title-modal-box)
 // =========================================================
 function colorizeCardStatusBadges() {
   document.querySelectorAll('.anime-card span, .card span, [data-uid] span').forEach((badge) => {
@@ -193,20 +191,35 @@ function colorizeCardStatusBadges() {
   });
 }
 
+function isUserLoggedIn() {
+  const header = document.querySelector('header');
+  if (!header) return false;
+  const loginBtn = [...header.querySelectorAll('button')].find(
+    (b) => b.textContent.trim() === 'Войти'
+  );
+  if (!loginBtn) return false;
+  return loginBtn.hidden || loginBtn.style.display === 'none' || loginBtn.offsetParent === null;
+}
+
 function initAnimeDetailsModal() {
   const dialog = [...document.querySelectorAll('dialog')].find(
-    (d) => d.textContent.includes('Прогресс серий') || d.querySelector('textarea')
+    (d) =>
+      d.id !== 'v2-settings-dialog' &&
+      d.id !== 'v2-avatar-dialog' &&
+      (d.textContent.includes('Прогресс серий') || d.querySelector('textarea'))
   );
   if (!dialog || dialog.dataset.v2ModalReady) return;
   dialog.dataset.v2ModalReady = '1';
-  dialog.classList.add('v2-glass-dialog');
+  dialog.classList.add('v2-glass-dialog', 'tm-dialog-root');
 
-  const glow = document.createElement('div');
-  glow.className = 'v2-modal-glow';
-  dialog.prepend(glow);
-
+  // Находим все существующие элементы в модалке, чтобы сохранить их ID и обработчики из ui.js/main.js
+  const closeBtn = [...dialog.querySelectorAll('button')].find(
+    (b) => ['✕', '×', 'X'].includes(b.textContent.trim()) || b.className.includes('close')
+  );
   const posterImg = dialog.querySelector('img');
   const titleEl = dialog.querySelector('h2, h3');
+  const origTitleEl = titleEl?.nextElementSibling?.tagName === 'P' ? titleEl.nextElementSibling : null;
+
   const selects = [...dialog.querySelectorAll('select')];
   const statusSelect = selects.find((s) =>
     [...s.options].some((o) => o.textContent.includes('Смотрю'))
@@ -214,33 +227,125 @@ function initAnimeDetailsModal() {
   const scoreSelect = selects.find((s) =>
     [...s.options].some((o) => o.textContent.includes('Без оценки') || o.value === '10')
   );
+
+  const epPlusBtn = [...dialog.querySelectorAll('button')].find((b) => b.textContent.trim() === '+1');
+  const epRowEl = epPlusBtn?.parentElement || null;
+
   const textarea = dialog.querySelector('textarea');
-  const commentForm = textarea?.closest('form') || textarea?.parentElement;
+  const commentForm = textarea?.closest('form') || textarea?.parentElement || null;
+  const commentsHeading = [...dialog.querySelectorAll('h3, h4')].find((h) =>
+    h.textContent.includes('Комментарии')
+  );
+  const commentsListEl =
+    [...dialog.querySelectorAll('div, ul')].find(
+      (el) =>
+        el !== commentForm &&
+        !el.contains(textarea) &&
+        (el.id?.includes('comment') || el.textContent.includes('Комментариев пока нет'))
+    ) || null;
 
-  function syncPosterGlow() {
-    if (posterImg?.src) {
-      dialog.style.setProperty('--v2-poster-url', `url("${posterImg.src}")`);
+  const synopsisEl = [...dialog.querySelectorAll('p')].find(
+    (p) =>
+      p !== origTitleEl &&
+      !p.closest('form') &&
+      !p.textContent.includes('Комментариев пока нет') &&
+      !p.textContent.includes('500 символов')
+  );
+
+  // Находим контейнеры метаданных, оценок и жанров
+  const metaBlocks = [...dialog.querySelectorAll('div, p')].filter((el) => {
+    if (el === titleEl || el === origTitleEl || el === synopsisEl) return false;
+    if (el.contains(posterImg) || el.contains(titleEl) || el.contains(statusSelect) || el.contains(textarea)) return false;
+    const txt = el.textContent.trim();
+    return (
+      txt.includes('Общая оценка') ||
+      txt.includes('Оценка сайта') ||
+      txt.includes('эп.') ||
+      (el.children.length >= 2 && el.children.length <= 8 && txt.length < 140 && !el.querySelector('button, select, input'))
+    );
+  });
+
+  // Создаём чистый каркас из макета (.title-modal-box)
+  const box = document.createElement('div');
+  box.className = 'title-modal-box';
+
+  // Верхняя полоса: бейдж источника + кнопка закрытия
+  const topBar = document.createElement('div');
+  topBar.className = 'tm-top-bar';
+
+  const sourceBadge = document.createElement('span');
+  sourceBadge.className = 'tm-pill-badge';
+  sourceBadge.id = 'tm-source-badge';
+  sourceBadge.textContent = 'AniList';
+  topBar.appendChild(sourceBadge);
+
+  if (closeBtn) {
+    closeBtn.className = 'modal-close-x';
+    closeBtn.textContent = '✕';
+    topBar.appendChild(closeBtn);
+  }
+  box.appendChild(topBar);
+
+  // Двухколоночный Hero (.tm-hero: 210px 1fr)
+  const hero = document.createElement('div');
+  hero.className = 'tm-hero';
+
+  const posterBox = document.createElement('div');
+  posterBox.className = 'tm-poster';
+  if (posterImg) posterBox.appendChild(posterImg);
+  hero.appendChild(posterBox);
+
+  const infoCol = document.createElement('div');
+  infoCol.className = 'tm-info-col';
+
+  const titleGroup = document.createElement('div');
+  if (titleEl) {
+    titleEl.className = 'tm-main-title';
+    titleGroup.appendChild(titleEl);
+  }
+  if (origTitleEl) {
+    origTitleEl.className = 'tm-orig-title';
+    titleGroup.appendChild(origTitleEl);
+  }
+  infoCol.appendChild(titleGroup);
+
+  const metaWrap = document.createElement('div');
+  metaWrap.className = 'tm-meta-wrap';
+  metaBlocks.forEach((blk) => {
+    if (!metaWrap.contains(blk) && !blk.parentElement?.closest('.tm-meta-wrap')) {
+      metaWrap.appendChild(blk);
     }
-  }
-  if (posterImg) {
-    posterImg.addEventListener('load', syncPosterGlow);
-    new MutationObserver(syncPosterGlow).observe(posterImg, {
-      attributes: true,
-      attributeFilter: ['src'],
-    });
-    syncPosterGlow();
+  });
+  if (metaWrap.children.length) infoCol.appendChild(metaWrap);
+
+  if (synopsisEl) {
+    synopsisEl.classList.add('tm-synopsis-card');
+    infoCol.appendChild(synopsisEl);
   }
 
+  // Карточка управления трекером (.tm-tracker-card)
+  const trackerCard = document.createElement('div');
+  trackerCard.className = 'tm-tracker-card';
+
+  // Статусы
   let statusPillsWrap = null;
   if (statusSelect) {
+    const stBlock = document.createElement('div');
+    const stLbl = document.createElement('div');
+    stLbl.className = 'tm-field-lbl';
+    stLbl.textContent = 'Статус в списке';
+    stBlock.appendChild(stLbl);
+
     statusSelect.hidden = true;
+    stBlock.appendChild(statusSelect);
+
     statusPillsWrap = document.createElement('div');
-    statusPillsWrap.className = 'v2-status-pills';
+    statusPillsWrap.className = 'seg-pills';
     STATUS_OPTIONS.forEach((opt) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'v2-status-pill';
-      btn.dataset.val = opt.value;
+      btn.className = 'seg-pill-btn';
+      btn.dataset.setStatus = opt.value;
       btn.textContent = opt.label;
       btn.addEventListener('click', () => {
         statusSelect.value = opt.value;
@@ -249,19 +354,32 @@ function initAnimeDetailsModal() {
       });
       statusPillsWrap.appendChild(btn);
     });
-    statusSelect.insertAdjacentElement('afterend', statusPillsWrap);
+    stBlock.appendChild(statusPillsWrap);
+    trackerCard.appendChild(stBlock);
   }
+
+  // Нижний ряд трекера: Оценка 1..10 + Прогресс серий
+  const bottomTrackerRow = document.createElement('div');
+  bottomTrackerRow.className = 'tm-tracker-bottom';
 
   let scorePillsWrap = null;
   if (scoreSelect) {
+    const scBlock = document.createElement('div');
+    const scLbl = document.createElement('div');
+    scLbl.className = 'tm-field-lbl';
+    scLbl.textContent = 'Моя оценка';
+    scBlock.appendChild(scLbl);
+
     scoreSelect.hidden = true;
+    scBlock.appendChild(scoreSelect);
+
     scorePillsWrap = document.createElement('div');
-    scorePillsWrap.className = 'v2-score-pills';
+    scorePillsWrap.className = 'score-grid';
     for (let i = 1; i <= 10; i++) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'v2-score-btn';
-      btn.dataset.val = String(i);
+      btn.className = 'score-num-btn';
+      btn.dataset.setScore = String(i);
       btn.textContent = String(i);
       btn.addEventListener('click', () => {
         scoreSelect.value = scoreSelect.value === String(i) ? '' : String(i);
@@ -270,27 +388,86 @@ function initAnimeDetailsModal() {
       });
       scorePillsWrap.appendChild(btn);
     }
-    scoreSelect.insertAdjacentElement('afterend', scorePillsWrap);
+    scBlock.appendChild(scorePillsWrap);
+    bottomTrackerRow.appendChild(scBlock);
   }
 
-  const epButtons = [...dialog.querySelectorAll('button')].filter(
-    (b) => b.textContent.trim() === '+1'
-  );
   let progressFill = null;
-  let epContainer = null;
-  if (epButtons.length) {
-    epContainer = epButtons[0].parentElement;
-    const track = document.createElement('div');
-    track.className = 'v2-progress-track';
+  if (epRowEl) {
+    const epBlock = document.createElement('div');
+    const epLbl = document.createElement('div');
+    epLbl.className = 'tm-field-lbl';
+    epLbl.textContent = 'Прогресс серий';
+    epBlock.appendChild(epLbl);
+
+    epRowEl.classList.add('tm-ep-controls');
+    epBlock.appendChild(epRowEl);
+
+    const progBar = document.createElement('div');
+    progBar.className = 'prog-bar';
     progressFill = document.createElement('div');
-    progressFill.className = 'v2-progress-fill';
-    track.appendChild(progressFill);
-    epContainer.insertAdjacentElement('afterend', track);
+    progressFill.className = 'prog-fill';
+    progBar.appendChild(progressFill);
+    epBlock.appendChild(progBar);
+
+    bottomTrackerRow.appendChild(epBlock);
   }
+
+  trackerCard.appendChild(bottomTrackerRow);
+  infoCol.appendChild(trackerCard);
+  hero.appendChild(infoCol);
+  box.appendChild(hero);
+
+  // Секция комментариев
+  const commentsSection = document.createElement('div');
+  commentsSection.className = 'tm-comments-section';
+
+  if (commentsHeading) commentsSection.appendChild(commentsHeading);
+
+  let guestBanner = null;
+  if (commentForm && textarea) {
+    guestBanner = document.createElement('div');
+    guestBanner.className = 'v2-guest-banner';
+    guestBanner.innerHTML = `
+      <span>Войдите в аккаунт, чтобы оставлять комментарии и оценивать релизы.</span>
+      <button type="button" class="v2-accent-btn">Войти</button>
+    `;
+    guestBanner.querySelector('button').addEventListener('click', () => {
+      dialog.close?.();
+      const loginBtn = [...document.querySelectorAll('header button, nav button')].find(
+        (b) => b.textContent.trim() === 'Войти'
+      );
+      loginBtn?.click();
+    });
+    commentsSection.appendChild(guestBanner);
+
+    commentForm.classList.add('tm-comment-composer');
+    commentsSection.appendChild(commentForm);
+
+    const charCounterEl = [...commentForm.querySelectorAll('span, small, p')].find((el) =>
+      el.textContent.includes('500 символов')
+    );
+    textarea.addEventListener('input', () => {
+      if (charCounterEl) {
+        charCounterEl.textContent = `${textarea.value.length} / 500`;
+      }
+    });
+  }
+
+  if (commentsListEl) {
+    commentsSection.appendChild(commentsListEl);
+  }
+  box.appendChild(commentsSection);
+
+  // Скрываем старые пустые обёртки и вставляем новую структуру
+  [...dialog.children].forEach((ch) => {
+    if (ch !== box) ch.hidden = true;
+  });
+  dialog.appendChild(box);
 
   function syncProgressBar() {
-    if (!epContainer || !progressFill) return;
-    const match = epContainer.textContent.match(/(\d+)\s*\/\s*(\d+)/);
+    if (!epRowEl || !progressFill) return;
+    const match = epRowEl.textContent.match(/(\d+)\s*\/\s*(\d+)/);
     if (match) {
       const cur = Number(match[1]);
       const total = Number(match[2]);
@@ -301,73 +478,46 @@ function initAnimeDetailsModal() {
     }
   }
 
-  let guestBanner = null;
-  let charCounterEl = null;
-
-  if (commentForm && textarea) {
-    guestBanner = document.createElement('div');
-    guestBanner.className = 'v2-guest-banner';
-    guestBanner.innerHTML = `
-      <span>Авторизуйтесь через Google или Email, чтобы оставлять комментарии.</span>
-      <button type="button" class="v2-accent-btn">Войти</button>
-    `;
-    guestBanner.querySelector('button').addEventListener('click', () => {
-      dialog.close?.();
-      const loginBtn = [...document.querySelectorAll('header button, nav button')].find(
-        (b) => b.textContent.trim() === 'Войти'
-      );
-      loginBtn?.click();
-    });
-    commentForm.insertAdjacentElement('beforebegin', guestBanner);
-
-    charCounterEl = [...dialog.querySelectorAll('span, small, p')].find((el) =>
-      el.textContent.includes('500 символов')
-    );
-    textarea.addEventListener('input', () => {
-      if (charCounterEl) {
-        charCounterEl.textContent = `${textarea.value.length} / 500`;
-      }
-    });
-  }
-
-  function syncAuthInModal() {
-    if (!commentForm || !guestBanner) return;
-    const loginBtn = [...document.querySelectorAll('header button, nav button')].find(
-      (b) => b.textContent.trim() === 'Войти' && !b.hidden && b.offsetParent !== null
-    );
-    const isGuest = Boolean(loginBtn) && !currentUser;
-    guestBanner.hidden = !isGuest;
-    commentForm.hidden = isGuest;
-  }
-
   function syncControls() {
+    const activeProvBtn = document.querySelector('[data-provider].active');
+    if (activeProvBtn) {
+      sourceBadge.textContent =
+        activeProvBtn.dataset.provider === 'aniliberty'
+          ? 'AniLiberty'
+          : activeProvBtn.dataset.provider === 'merged'
+          ? 'AniList + AniLiberty'
+          : 'AniList';
+    }
+
     if (statusSelect && statusPillsWrap) {
-      statusPillsWrap.querySelectorAll('.v2-status-pill').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.val === statusSelect.value);
+      statusPillsWrap.querySelectorAll('.seg-pill-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.setStatus === statusSelect.value);
       });
     }
     if (scoreSelect && scorePillsWrap) {
-      scorePillsWrap.querySelectorAll('.v2-score-btn').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.val === scoreSelect.value);
+      scorePillsWrap.querySelectorAll('.score-num-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.setScore === scoreSelect.value);
       });
     }
     syncProgressBar();
-    syncAuthInModal();
+
+    if (commentForm && guestBanner) {
+      const logged = isUserLoggedIn();
+      guestBanner.hidden = logged;
+      commentForm.hidden = !logged;
+    }
   }
 
   let lastTitle = '';
   async function ensureSynopsisLoaded() {
-    if (!dialog.open) return;
+    if (!dialog.open || !synopsisEl) return;
     const currentTitle = (titleEl?.textContent || '').trim();
     if (!currentTitle || currentTitle === lastTitle) return;
     lastTitle = currentTitle;
 
-    const synopsisEl = [...dialog.querySelectorAll('p')].find((p) =>
-      p.textContent.includes('Описание пока не добавлено')
-    );
-    if (!synopsisEl) return;
+    if (!synopsisEl.textContent.includes('Описание пока не добавлено')) return;
 
-    const origTitle = (titleEl?.nextElementSibling?.textContent || '').trim();
+    const origTitle = (origTitleEl?.textContent || '').trim();
     const uid =
       dialog.dataset.uid ||
       document.querySelector('[data-uid].active, [data-uid]:hover')?.dataset.uid ||
@@ -402,19 +552,19 @@ function initAnimeDetailsModal() {
 }
 
 // =========================================================
-// 3. МОДАЛКА УПРАВЛЕНИЯ АВАТАРОМ И НИКНЕЙМОМ (ПОСТАВИТЬ / УБРАТЬ АВУ)
+// 3. МОДАЛКА АВАТАРА И ПРОФИЛЯ (ПОСТАВИТЬ / УБРАТЬ АВУ)
 // =========================================================
 function getProfileKey() {
-  return currentUser?.email || currentUser?.id || 'guest_local';
+  const header = document.querySelector('header');
+  const emailHint = header?.querySelector('[title*="@"]')?.getAttribute('title');
+  return emailHint || 'default_user';
 }
 
 function getEffectiveProfile() {
   const saved = loadSavedProfiles()[getProfileKey()] || {};
-  const meta = currentUser?.user_metadata || {};
-  const emailName = currentUser?.email ? currentUser.email.split('@')[0] : 'Гость';
   return {
-    nick: saved.nick || meta.nickname || meta.full_name || emailName,
-    avatar: saved.avatar !== undefined ? saved.avatar : (meta.avatar_url || ''),
+    nick: saved.nick || 'Профиль',
+    avatar: saved.avatar !== undefined ? saved.avatar : '',
   };
 }
 
@@ -428,23 +578,6 @@ function renderAvatarNode(container, profile) {
   }
 }
 
-async function persistUserAvatarAndNick(patch) {
-  const key = getProfileKey();
-  saveProfileLocal(key, patch);
-  syncHeaderUserPill();
-
-  if (authMod.supabase && currentUser) {
-    try {
-      await authMod.supabase.auth.updateUser({
-        data: {
-          avatar_url: patch.avatar !== undefined ? patch.avatar : getEffectiveProfile().avatar,
-          nickname: patch.nick !== undefined ? patch.nick : getEffectiveProfile().nick,
-        },
-      });
-    } catch {}
-  }
-}
-
 function createAvatarModal() {
   if (document.querySelector('#v2-avatar-dialog')) return;
 
@@ -455,12 +588,12 @@ function createAvatarModal() {
     <div class="v2-dialog-pad">
       <div class="v2-dialog-head">
         <h3>Аватар и профиль</h3>
-        <button type="button" class="v2-circle-close" data-v2close="v2-avatar-dialog">✕</button>
+        <button type="button" class="modal-close-x" data-v2close="v2-avatar-dialog">✕</button>
       </div>
 
       <div class="v2-ava-preview-area">
         <div class="v2-ava-ring">
-          <div class="v2-ava-big" id="v2-ava-preview">Т</div>
+          <div class="v2-ava-big" id="v2-ava-preview">А</div>
         </div>
         <div class="v2-ava-actions">
           <label class="v2-accent-btn" style="cursor:pointer;">
@@ -477,7 +610,7 @@ function createAvatarModal() {
       </div>
 
       <form id="v2-nick-form" class="v2-nick-form">
-        <div class="v2-group-label">Никнейм в профиле и комментариях</div>
+        <div class="v2-group-label">Никнейм</div>
         <div style="display:flex; gap:8px;">
           <input type="text" id="v2-nick-input" class="v2-input" maxlength="24" placeholder="Введите никнейм" required />
           <button type="submit" class="v2-accent-btn">Сохранить</button>
@@ -493,22 +626,22 @@ function createAvatarModal() {
     btn.type = 'button';
     btn.className = 'v2-preset-btn';
     btn.innerHTML = `<img src="${src}" alt="" />`;
-    btn.addEventListener('click', async () => {
-      await persistUserAvatarAndNick({ avatar: src });
+    btn.addEventListener('click', () => {
+      saveProfileLocal(getProfileKey(), { avatar: src });
+      syncHeaderUserPill();
       refreshAvatarModal();
       showV2Toast('Аватар установлен');
     });
     presetsRow.appendChild(btn);
   });
 
-  // Загрузка и сжатие картинки до 256x256
   dlg.querySelector('#v2-ava-file').addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
-      img.onload = async () => {
+      img.onload = () => {
         const canvas = document.createElement('canvas');
         canvas.width = 256;
         canvas.height = 256;
@@ -518,7 +651,8 @@ function createAvatarModal() {
         const sy = (img.height - minSide) / 2;
         ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, 256, 256);
         const compressed = canvas.toDataURL('image/webp', 0.85);
-        await persistUserAvatarAndNick({ avatar: compressed });
+        saveProfileLocal(getProfileKey(), { avatar: compressed });
+        syncHeaderUserPill();
         refreshAvatarModal();
         showV2Toast('Аватар загружен');
       };
@@ -528,19 +662,19 @@ function createAvatarModal() {
     e.target.value = '';
   });
 
-  // Убрать аватар
-  dlg.querySelector('#v2-ava-remove').addEventListener('click', async () => {
-    await persistUserAvatarAndNick({ avatar: '' });
+  dlg.querySelector('#v2-ava-remove').addEventListener('click', () => {
+    saveProfileLocal(getProfileKey(), { avatar: '' });
+    syncHeaderUserPill();
     refreshAvatarModal();
     showV2Toast('Аватар убран');
   });
 
-  // Сохранить никнейм
-  dlg.querySelector('#v2-nick-form').addEventListener('submit', async (e) => {
+  dlg.querySelector('#v2-nick-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const val = dlg.querySelector('#v2-nick-input').value.trim();
     if (!val) return;
-    await persistUserAvatarAndNick({ nick: val });
+    saveProfileLocal(getProfileKey(), { nick: val });
+    syncHeaderUserPill();
     refreshAvatarModal();
     showV2Toast(`Никнейм обновлён: ${val}`);
   });
@@ -575,7 +709,7 @@ function createSettingsModal() {
     <div class="v2-dialog-pad">
       <div class="v2-dialog-head">
         <h3>Настройки</h3>
-        <button type="button" class="v2-circle-close" data-v2close="v2-settings-dialog">✕</button>
+        <button type="button" class="modal-close-x" data-v2close="v2-settings-dialog">✕</button>
       </div>
 
       <div class="v2-group-label">Источники и каталог</div>
@@ -680,8 +814,7 @@ function createSettingsModal() {
       prefs.mergedApi = false;
       savePrefs(prefs);
       syncMergedModeInHeader();
-      const targetBtn = document.querySelector(`[data-provider="${btn.dataset.v2prov}"]`);
-      targetBtn?.click();
+      document.querySelector(`[data-provider="${btn.dataset.v2prov}"]`)?.click();
       syncSettingsUI();
     });
   });
@@ -749,13 +882,13 @@ function syncHeaderUserPill() {
   const header = document.querySelector('header');
   if (!header) return;
 
-  const loginBtn = [...header.querySelectorAll('button')].find(
-    (b) => b.textContent.trim() === 'Войти'
-  );
+  const logged = isUserLoggedIn();
   const logoutBtn = [...header.querySelectorAll('button')].find(
     (b) => b.textContent.trim().includes('Выйти')
   );
-  const isLoggedIn = Boolean(currentUser) || (loginBtn && (loginBtn.hidden || loginBtn.offsetParent === null));
+  const loginBtn = [...header.querySelectorAll('button')].find(
+    (b) => b.textContent.trim() === 'Войти'
+  );
 
   let pill = document.querySelector('#v2-header-avatar-pill');
   if (!pill) {
@@ -764,7 +897,7 @@ function syncHeaderUserPill() {
     pill.id = 'v2-header-avatar-pill';
     pill.className = 'v2-user-pill';
     pill.title = 'Настроить аватар и никнейм';
-    pill.innerHTML = `<span class="v2-mini-ava">Т</span><span class="v2-mini-nick">Профиль</span>`;
+    pill.innerHTML = `<span class="v2-mini-ava">А</span><span class="v2-mini-nick">Профиль</span>`;
     pill.addEventListener('click', openAvatarModal);
 
     if (logoutBtn) {
@@ -776,8 +909,8 @@ function syncHeaderUserPill() {
     }
   }
 
-  pill.hidden = !isLoggedIn;
-  if (isLoggedIn) {
+  pill.hidden = !logged;
+  if (logged) {
     const prof = getEffectiveProfile();
     renderAvatarNode(pill.querySelector('.v2-mini-ava'), prof);
     pill.querySelector('.v2-mini-nick').textContent = prof.nick;
@@ -790,7 +923,6 @@ function enhanceHeader() {
   header.dataset.v2HeaderReady = '1';
   header.classList.add('v2-apple-header');
 
-  // Иконка настроек в стиле Apple в шапке
   let settingsBtn = [...header.querySelectorAll('button')].find(
     (b) => b.id?.includes('settings') || b.title?.toLowerCase().includes('настрой')
   );
@@ -816,9 +948,6 @@ function enhanceHeader() {
   syncHeaderUserPill();
 }
 
-// =========================================================
-// ИНИЦИАЛИЗАЦИЯ И ОТСЛЕЖИВАНИЕ АВТОРИЗАЦИИ SUPABASE
-// =========================================================
 document.addEventListener('click', (e) => {
   const closeTarget = e.target.closest('[data-v2close]');
   if (closeTarget) {
@@ -826,27 +955,12 @@ document.addEventListener('click', (e) => {
   }
 });
 
-async function bindSupabaseSession() {
-  if (!authMod.supabase) return;
-  try {
-    const { data } = await authMod.supabase.auth.getSession();
-    currentUser = data?.session?.user || null;
-    syncHeaderUserPill();
-
-    authMod.supabase.auth.onAuthStateChange((_event, session) => {
-      currentUser = session?.user || null;
-      syncHeaderUserPill();
-    });
-  } catch {}
-}
-
 function bootstrapUI() {
   applyVisualPrefs();
   enhanceHeader();
   enhanceCatalogSelects();
   initAnimeDetailsModal();
   colorizeCardStatusBadges();
-  bindSupabaseSession();
 
   new MutationObserver(() => {
     enhanceCatalogSelects();

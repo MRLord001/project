@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, isSupabaseConfigured } from './config.js?v=6';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, isSupabaseConfigured } from './config.js';
 
 const supabase = isSupabaseConfigured()
   ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -97,5 +97,3 @@ export async function signOut() {
   if (!supabase) return;
   await supabase.auth.signOut().catch(() => {});
 }
-
-export { supabase };

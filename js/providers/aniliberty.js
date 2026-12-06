@@ -1,5 +1,5 @@
 import { stripHtml } from '../utils.js';
-import { translateGenres } from '../genres.js?v=10';
+import { translateGenres } from '../genres.js';
 
 const API_MIRRORS = [
   'https://aniliberty.top/api/v1',

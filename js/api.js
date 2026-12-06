@@ -1,13 +1,13 @@
-import * as anilist from './providers/anilist.js?v=12';
-import * as aniliberty from './providers/aniliberty.js?v=12';
+import * as anilist from './providers/anilist.js';
+import * as aniliberty from './providers/aniliberty.js';
 import { FALLBACK_ANIME } from './data/fallback.js';
 import {
   applyCachedTitles,
   localizeAnimeTitles,
   searchShikimori,
   hasCyrillic,
-} from './translate.js?v=12';
-import { findCatalogGenre, translateGenres } from './genres.js?v=12';
+} from './translate.js';
+import { findCatalogGenre, translateGenres } from './genres.js';
 
 const PROVIDERS = { anilist, aniliberty };
 const cache = new Map();

@@ -1,5 +1,5 @@
 import { stripHtml, DAYS_ORDER, SEASON_LABELS } from '../utils.js';
-import { translateGenres } from '../genres.js?v=7';
+import { translateGenres } from '../genres.js';
 
 const ENDPOINT = 'https://graphql.anilist.co';
 

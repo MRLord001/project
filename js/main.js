@@ -1,5 +1,5 @@
-import { CATALOG_GENRES } from './genres.js?v=12';
-import { getCatalog, getSeasonSection, getYearSection, getSchedule } from './api.js?v=12';
+import { CATALOG_GENRES } from './genres.js';
+import { getCatalog, getSeasonSection, getYearSection, getSchedule } from './api.js';
 import {
   signInWithGoogle,
   handleOAuthCallback,
@@ -8,7 +8,7 @@ import {
   signUpWithEmail,
   signOut,
   getDisplayName,
-} from './auth.js?v=12';
+} from './auth.js';
 import {
   fetchSiteRatings,
   fetchUserLibrary,
@@ -17,7 +17,7 @@ import {
   fetchComments,
   addComment,
   deleteComment,
-} from './db.js?v=12';
+} from './db.js';
 import {
   renderSkeletons,
   renderCards,
@@ -25,9 +25,9 @@ import {
   fillDetailsModal,
   renderCommentsList,
   showToast,
-} from './ui.js?v=12';
+} from './ui.js';
 import { debounce, getTodayKey } from './utils.js';
-import { fetchShikimoriDetails, fallbackTranslateSynopsis, localizeAnimeTitles, cleanSynopsisText, hasCyrillic } from './translate.js?v=12';
+import { fetchShikimoriDetails, fallbackTranslateSynopsis, localizeAnimeTitles, cleanSynopsisText, hasCyrillic } from './translate.js';
 
 const state = {
   tab: 'home',

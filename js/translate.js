@@ -1,4 +1,4 @@
-import { translateGenres } from './genres.js?v=7';
+import { translateGenres } from './genres.js';
 
 const SHIKIMORI_API = 'https://shikimori.one/api';
 const STORAGE_KEY = 'anitrack_ru_titles_v1';
